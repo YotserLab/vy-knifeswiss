@@ -209,3 +209,35 @@ T14:
   - WBD-R10
   - WBD-R11
 
+T15:
+  titulo: 'EcoScan OBD2: motor de cálculos, perfil Sandero 1.6 16V SCe Flex, Score 0-100 e cenários de simulação'
+  regras:
+  - ECO-R01
+  - ECO-R02
+  - ECO-R06
+  - ECO-R07
+  - ECO-R08
+  - ECO-R09
+  - ECO-R10
+  - ECO-R11
+
+T16:
+  titulo: 'EcoScan OBD2: coleta guiada de 60s (500ms) com validação de pré-condições e aborto seguro'
+  regras:
+  - ECO-R03
+  - ECO-R04
+  - ECO-R05
+
+T17:
+  titulo: 'EcoScan OBD2: especialista IA multi-provedor (Groq, Mistral, DeepSeek, Gemini) com BYOK em Keystore e fallback offline'
+  regras:
+  - ECO-R12
+  - ECO-R13
+  - ECO-R14
+
+T18:
+  titulo: 'EcoScan OBD2: tela dark mode, relatório visual, Room cifrado, PDF e comparação Antes vs Depois'
+  regras:
+  - ECO-R15
+
+

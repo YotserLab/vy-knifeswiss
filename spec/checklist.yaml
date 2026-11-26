@@ -7,7 +7,7 @@ base.03: "sim COF-R03, CHAT-R11"   # Quais entidades têm ciclo de vida e quais 
 base.04: "sim PLAT-R04, DLK-R03, ARQ-R03"   # Quais dados são obrigatórios, únicos ou validados (formato, limites)?
 base.05: "sim OBD-R12, DEV-R13, CHAT-R04"   # O que acontece em falhas (validação, rede, serviço externo) e o que o usuário vê?
 base.06: "sim OBD-R04, ARQ-R11, PLAT-R09"   # Há operações destrutivas? Exclusão lógica ou física, e há confirmação?
-base.07: "sim PROD-R09, OBD-R11"   # Há cálculos ou valores sensíveis (dinheiro, datas, arredondamento, moeda)?
+base.07: "sim PROD-R09, OBD-R11, ECO-R11"   # Há cálculos ou valores sensíveis (dinheiro, datas, arredondamento, moeda)?
 base.08: "sim CHAT-R06, PROD-R05"   # Como se comporta o primeiro acesso / estado sem dados?
 base.09: "sim NF04"   # Como o app é configurado e implantado (variáveis, segredos, ambientes)?
 base.10: "sim P02"   # Qual o critério de pronto do MVP (o que precisa funcionar para entregar)?
@@ -15,7 +15,7 @@ base.10: "sim P02"   # Qual o critério de pronto do MVP (o que precisa funciona
 # --- pack seguranca: sempre (todo app)
 seguranca.01: "sim ARQ-R13, DLK-R03, DLK-R02, WBD-R08"   # Toda entrada externa é validada no servidor (tipo, tamanho, formato)?
 seguranca.02: "sim ARQ-R03, ARQ-R04, DLK-R07, WBD-R05"   # Autorização é checada por recurso/ação no backend, e não só escondida na UI?
-seguranca.03: "sim COF-R02"   # Segredos e chaves ficam fora do código e do repositório?
+seguranca.03: "sim COF-R02, ECO-R12"   # Segredos e chaves ficam fora do código e do repositório?
 seguranca.04: "sim DOC-R04, DLK-R03"   # Proteção contra injeção (SQL/comando) e XSS nas saídas renderizadas?
 seguranca.05: "na: servidores locais são HTTP/FTP sem cookies nem sessão web; auth por senha ou PIN"   # CSRF/CORS/cookies (HttpOnly, Secure, SameSite) definidos para a forma de sessão usada?
 seguranca.06: "na: servidores sob demanda só na LAN; sem endpoints públicos"   # Rate limit ou proteção contra abuso nos endpoints sensíveis?
@@ -58,10 +58,10 @@ dados.08: "sim PROD-R01"   # Identificadores (uuid/sequencial) e o que é expost
 dados.09: "sim PROD-R02"   # Integridade: chaves estrangeiras, cascata e restrições de unicidade?
 
 # --- pack integracoes: APIs, webhooks ou serviços externos
-integracoes.01: "sim ARQ-R07, COM-R07, MED-R07"   # Quais sistemas externos e para que cada um é usado?
-integracoes.02: "sim PLAT-R02, ARQ-R07"   # Autenticação, limites de uso e rotação de credenciais?
+integracoes.01: "sim ARQ-R07, COM-R07, MED-R07, ECO-R12"   # Quais sistemas externos e para que cada um é usado?
+integracoes.02: "sim PLAT-R02, ARQ-R07, ECO-R12"   # Autenticação, limites de uso e rotação de credenciais?
 integracoes.03: "sim RED-R10"   # Timeout, retry com backoff e idempotência nas chamadas?
-integracoes.04: "sim MED-R13, OBD-R12, CHAT-R04"   # Comportamento quando o serviço externo está fora (fallback/degradação)?
+integracoes.04: "sim MED-R13, OBD-R12, CHAT-R04, ECO-R14"   # Comportamento quando o serviço externo está fora (fallback/degradação)?
 integracoes.05: "na: sem webhooks de entrada"   # Webhooks de entrada: assinatura, ordem e duplicidade de eventos?
 integracoes.06: "na: sem webhooks de saída"   # Webhooks de saída: retentativas, falhas permanentes e visibilidade ao usuário?
 integracoes.07: "na: integrações validadas em dispositivo real"   # Sandbox/mocks para desenvolvimento e testes?
@@ -84,7 +84,7 @@ listagens.02: "sim PROD-R01"   # Ordenação padrão estável e quais campos sã
 listagens.03: "sim DEV-R14"   # Filtros disponíveis e combinação entre eles?
 listagens.04: "sim DEV-R14"   # Busca textual: campos, acentos, maiúsculas/minúsculas, mínimo de caracteres?
 listagens.05: "sim CHAT-R06"   # Estado vazio e estado sem resultados da busca?
-listagens.06: "sim OBD-R08, DEV-R06, COF-R09"   # Exportação (CSV/PDF): limites e permissões?
+listagens.06: "sim OBD-R08, DEV-R06, COF-R09, ECO-R15"   # Exportação (CSV/PDF): limites e permissões?
 listagens.07: "sim DEV-R12"   # Desempenho com volume alto (índices, limites)?
 
 # --- pack notificacoes: e-mail, push, SMS, WhatsApp ou avisos in-app

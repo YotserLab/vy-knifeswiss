@@ -10,6 +10,7 @@ escopo:
   - "cofre de senhas e TOTP com biometria"
   - "informações e testes de hardware do dispositivo"
   - "scanner OBD-II via adaptador ELM327 Bluetooth"
+  - "diagnóstico de eficiência energética automotiva (EcoScan OBD2): coleta 60s, score 0-100 e parecer IA"
   - "produtividade: notas, kanban, compras, alarmes, calculadoras"
   - "documentos: PDF, EPUB, editor de texto, quadro branco"
   - "comunicação: SMS, QR code, chat local P2P, mesh, controle remoto droidlink"
@@ -20,10 +21,10 @@ fora_de_escopo:
   - "publicação/distribuição (Play Store) e telemetria de uso"
   - "backend ou API pública para clientes externos"
   - "suporte a iOS ou desktop"
-dominios: [plataforma, rede, chat, arquivos, midia, cofre, dispositivo, obd2, produtividade, documentos, comunicacao, droidlink, extras, webdrop]
+dominios: [plataforma, rede, chat, arquivos, midia, cofre, dispositivo, obd2, produtividade, documentos, comunicacao, droidlink, extras, webdrop, ecoscan]
 nao_funcionais:
   NF01: "minSdk 24 e targetSdk 36; app nativo Android em Kotlin + Jetpack Compose"
-  NF02: "funciona offline; internet só é usada por integrações opt-in (Drive, Mailtrap, speed test)"
+  NF02: "funciona offline; internet só é usada por integrações opt-in (Drive, Mailtrap, speed test, IA EcoScan)"
   NF03: "banco Room net_toolbox_db v6 é cifrado por SQLCipher com passphrase do DatabaseKeyManager"
   NF04: "version.properties é incrementado (<major>.<minor>.<build>) antes de cada build"
   NF05: "dados do usuário permanecem no dispositivo por padrão; exportação é sempre ação explícita"

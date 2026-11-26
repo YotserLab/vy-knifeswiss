@@ -4,7 +4,7 @@
 
 **Usuários:** usuario: dono do dispositivo; único ator; sem contas nem papéis remotos
 
-**Escopo:** ferramentas de rede local (scanner, ping, Wi-Fi, speed test); gerenciador de arquivos com servidores FTP/WebDAV e clientes remotos; mídia: player, gravadores, transcrição e cast DLNA/Chromecast/Roku; cofre de senhas e TOTP com biometria; informações e testes de hardware do dispositivo; scanner OBD-II via adaptador ELM327 Bluetooth; produtividade: notas, kanban, compras, alarmes, calculadoras; documentos: PDF, EPUB, editor de texto, quadro branco; comunicação: SMS, QR code, chat local P2P, mesh, controle remoto droidlink; transferência web local (WebDrop): HTTP porta 8088 com PIN e QR code; plataforma: dashboard, plugins/miniapps, deep links, histórico, configurações
+**Escopo:** ferramentas de rede local (scanner, ping, Wi-Fi, speed test); gerenciador de arquivos com servidores FTP/WebDAV e clientes remotos; mídia: player, gravadores, transcrição e cast DLNA/Chromecast/Roku; cofre de senhas e TOTP com biometria; informações e testes de hardware do dispositivo; scanner OBD-II via adaptador ELM327 Bluetooth; diagnóstico de eficiência energética automotiva (EcoScan OBD2): coleta 60s, score 0-100 e parecer IA; produtividade: notas, kanban, compras, alarmes, calculadoras; documentos: PDF, EPUB, editor de texto, quadro branco; comunicação: SMS, QR code, chat local P2P, mesh, controle remoto droidlink; transferência web local (WebDrop): HTTP porta 8088 com PIN e QR code; plataforma: dashboard, plugins/miniapps, deep links, histórico, configurações
 
 **Fora de escopo:** contas, login ou sincronização multiusuário em servidor próprio; publicação/distribuição (Play Store) e telemetria de uso; backend ou API pública para clientes externos; suporte a iOS ou desktop
 
@@ -276,9 +276,33 @@
 - `WBD-R10` página web lista arquivos disponibilizados pelo app com link direto de download
 - `WBD-R11` falhas de rede ou interrupção de streaming abortam transferência e apagam temporário
 
+## ecoscan (ECO) - Diagnóstico guiado de eficiência energética e consumo em 60s para carros flex (perfil Sandero 1.6 16V SCe), com Score 0-100, parecer IA multi-provedor e comparação de histórico.
+- **PerfilCalibracaoVeiculo**: id, nome, rpmLentaMin, rpmLentaMax, mapMinKpa, mapMaxKpa, mapAlertaKpa, ectIdealMinC, ectIdealMaxC, ectTermostaticaAbertaC, tpsAlertaPct
+- **AnaliseEficiencia**: id, timestampUtc, perfilId, modoSimulacao, cenarioSimulacao, ressalvaPreCondicao, estado, amostras, dtcsConfirmados, dtcsPendentes
+- **ResultadoIndicadores**: fuelTrimTotalPct, sondaFreqHz, sondaCruzamentos, mapMedioKpa, ectMediaC, tpsMedioPct, tensaoMediaV, avancoMedioGraus, scoreGeral, statusSistemas
+- **ParecerIaEspecialista**: provedor, modelo, textoDiagnostico, geradoEmUtc
+- **FonteTelemetria**: tipo, cenario, estado
+- Estados FonteTelemetria: desconectada -> elm327_ativa | simulacao_ativa -> desconectada
+- Estados AnaliseEficiencia: aguardando -> pre_checagem -> coletando -> concluida | abortada
+- `ECO-R01` opera em dark mode e conecta via ELM327 Bluetooth ou Modo Simulação explícito com banner e 3 cenários, nunca silencioso
+- `ECO-R02` perfil padrão é calibrado para o Renault Sandero Stepway 1.6 16V SCe Flex em marcha lenta (~750 RPM, faixa 650-950 RPM)
+- `ECO-R03` pré-condição bloqueia início se velocidade > 0 km/h; se ECT < 85°C ou RPM fora de 650-950 exige confirmação com ressalva
+- `ECO-R04` coleta dura 60s amostrando a cada 500ms os PIDs 05, 06, 07, 0B, 0C, 0D, 0E, 11, 14 e 42 mais DTCs Mode 03 e 07
+- `ECO-R05` queda de conexão, cancelamento ou velocidade > 0 km/h durante os 60s aborta a coleta e descarta amostras parciais
+- `ECO-R06` FuelTrimTotal = média(STFT) + média(LTFT): ideal -5% a +5%, atenção ±5% a ±7%, alerta pobre > +7% e alerta rica < -7%
+- `ECO-R07` Sonda B1S1 conta cruzamentos de 0,45V (<0,2V a >0,7V), Hz=cruz/2/60: ideal >=0,8Hz, atenção 0,5-0,79Hz, lenta <0,5Hz
+- `ECO-R08` MAP em marcha lenta (1.6 16V SCe): ideal 26 a 35 kPa, atenção < 26 ou > 35 a 38 kPa, alerta de vácuo ruim > 38 kPa
+- `ECO-R09` ECT: ideal 88-99°C; <82°C alerta termostática aberta; 82-87°C ou 100-104°C atenção; >=105°C superaquecimento crítico
+- `ECO-R10` carbonização do TBI por TPS em marcha lenta: ideal <= 16%; > 16% alerta limpeza do TBI e reset de parâmetros
+- `ECO-R11` Score 0-100 (clamp) soma Mistura 25%, Sonda 25%, MAP 20%, Térmica 15%, TBI 15%, menos 15 pts por DTC confirmado ativo
+- `ECO-R12` parecer de IA sob demanda suporta Groq, Mistral, DeepSeek e Gemini via chave BYOK salva em SecurePrefs (Keystore)
+- `ECO-R13` chamada à IA envia JSON telemétrico agregado + DTCs com o System Prompt de engenheiro de injeção e eficiência
+- `ECO-R14` sem chave de IA ou sem rede, o cálculo dos indicadores e o relatório técnico completo funcionam 100% offline
+- `ECO-R15` relatório persiste no Room cifrado (Verde >=80, Amarelo 50-79, Vermelho <50), exporta PDF e compara Antes vs Depois
+
 ## Não funcionais
 - `NF01` minSdk 24 e targetSdk 36; app nativo Android em Kotlin + Jetpack Compose
-- `NF02` funciona offline; internet só é usada por integrações opt-in (Drive, Mailtrap, speed test)
+- `NF02` funciona offline; internet só é usada por integrações opt-in (Drive, Mailtrap, speed test, IA EcoScan)
 - `NF03` banco Room net_toolbox_db v6 é cifrado por SQLCipher com passphrase do DatabaseKeyManager
 - `NF04` version.properties é incrementado (<major>.<minor>.<build>) antes de cada build
 - `NF05` dados do usuário permanecem no dispositivo por padrão; exportação é sempre ação explícita

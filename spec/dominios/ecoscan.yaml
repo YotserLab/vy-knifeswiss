@@ -1,0 +1,42 @@
+dominio: ecoscan
+prefixo: ECO
+resumo: "Diagnóstico guiado de eficiência energética e consumo em 60s para carros flex (perfil Sandero 1.6 16V SCe), com Score 0-100, parecer IA multi-provedor e comparação de histórico."
+entidades:
+  PerfilCalibracaoVeiculo: [id, nome, rpmLentaMin, rpmLentaMax, mapMinKpa, mapMaxKpa, mapAlertaKpa, ectIdealMinC, ectIdealMaxC, ectTermostaticaAbertaC, tpsAlertaPct]
+  AnaliseEficiencia: [id, timestampUtc, perfilId, modoSimulacao, cenarioSimulacao, ressalvaPreCondicao, estado, amostras, dtcsConfirmados, dtcsPendentes]
+  ResultadoIndicadores: [fuelTrimTotalPct, sondaFreqHz, sondaCruzamentos, mapMedioKpa, ectMediaC, tpsMedioPct, tensaoMediaV, avancoMedioGraus, scoreGeral, statusSistemas]
+  ParecerIaEspecialista: [provedor, modelo, textoDiagnostico, geradoEmUtc]
+  FonteTelemetria: [tipo, cenario, estado]
+estados:
+  FonteTelemetria: "desconectada -> elm327_ativa | simulacao_ativa -> desconectada"
+  AnaliseEficiencia: "aguardando -> pre_checagem -> coletando -> concluida | abortada"
+permissoes:
+  usuario: [conectar ELM327 ou ativar simulação, iniciar ou abortar análise de 60s, configurar provedor e chave de IA, solicitar parecer de IA, exportar PDF e comparar análises]
+regras:
+  ECO-R01: "opera em dark mode e conecta via ELM327 Bluetooth ou Modo Simulação explícito com banner e 3 cenários, nunca silencioso"
+  ECO-R02: "perfil padrão é calibrado para o Renault Sandero Stepway 1.6 16V SCe Flex em marcha lenta (~750 RPM, faixa 650-950 RPM)"
+  ECO-R03: "pré-condição bloqueia início se velocidade > 0 km/h; se ECT < 85°C ou RPM fora de 650-950 exige confirmação com ressalva"
+  ECO-R04: "coleta dura 60s amostrando a cada 500ms os PIDs 05, 06, 07, 0B, 0C, 0D, 0E, 11, 14 e 42 mais DTCs Mode 03 e 07"
+  ECO-R05: "queda de conexão, cancelamento ou velocidade > 0 km/h durante os 60s aborta a coleta e descarta amostras parciais"
+  ECO-R06: "FuelTrimTotal = média(STFT) + média(LTFT): ideal -5% a +5%, atenção ±5% a ±7%, alerta pobre > +7% e alerta rica < -7%"
+  ECO-R07: "Sonda B1S1 conta cruzamentos de 0,45V (<0,2V a >0,7V), Hz=cruz/2/60: ideal >=0,8Hz, atenção 0,5-0,79Hz, lenta <0,5Hz"
+  ECO-R08: "MAP em marcha lenta (1.6 16V SCe): ideal 26 a 35 kPa, atenção < 26 ou > 35 a 38 kPa, alerta de vácuo ruim > 38 kPa"
+  ECO-R09: "ECT: ideal 88-99°C; <82°C alerta termostática aberta; 82-87°C ou 100-104°C atenção; >=105°C superaquecimento crítico"
+  ECO-R10: "carbonização do TBI por TPS em marcha lenta: ideal <= 16%; > 16% alerta limpeza do TBI e reset de parâmetros"
+  ECO-R11: "Score 0-100 (clamp) soma Mistura 25%, Sonda 25%, MAP 20%, Térmica 15%, TBI 15%, menos 15 pts por DTC confirmado ativo"
+  ECO-R12: "parecer de IA sob demanda suporta Groq, Mistral, DeepSeek e Gemini via chave BYOK salva em SecurePrefs (Keystore)"
+  ECO-R13: "chamada à IA envia JSON telemétrico agregado + DTCs com o System Prompt de engenheiro de injeção e eficiência"
+  ECO-R14: "sem chave de IA ou sem rede, o cálculo dos indicadores e o relatório técnico completo funcionam 100% offline"
+  ECO-R15: "relatório persiste no Room cifrado (Verde >=80, Amarelo 50-79, Vermelho <50), exporta PDF e compara Antes vs Depois"
+casos_de_uso:
+  CU01: "usuário executa análise guiada de 60s via ELM327 ou simulação -> ECO-R01, ECO-R02, ECO-R03, ECO-R04"
+  CU02: "motor de regras calcula saúde dos 5 sistemas e Score 0-100 -> ECO-R06, ECO-R07, ECO-R08, ECO-R09, ECO-R10, ECO-R11"
+  CU03: "usuário consulta parecer do especialista IA com sua chave -> ECO-R12, ECO-R13, ECO-R14"
+  CU04: "usuário salva, exporta em PDF e compara testes Antes vs Depois da manutenção -> ECO-R15"
+bordas:
+  - "veículo em movimento (> 0 km/h) antes ou durante o teste -> ECO-R03, ECO-R05"
+  - "motor frio (< 85°C) ou A/C ligado alterando marcha lenta -> ECO-R03"
+  - "adaptador ELM327 desconecta no meio dos 60s -> ECO-R05"
+  - "sonda lambda travada sem cruzar a faixa <0,2V e >0,7V -> ECO-R07"
+  - "múltiplos DTCs ativos tentando levar Score abaixo de zero -> ECO-R11"
+  - "sem chave de API configurada ou falha/timeout na API do LLM -> ECO-R14"
