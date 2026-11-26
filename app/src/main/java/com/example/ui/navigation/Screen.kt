@@ -41,6 +41,7 @@ sealed class Screen(val route: String) {
     object ShoppingList : Screen("shopping_list")
     object CalorieCalculator : Screen("calorie_calculator")
     object Obd2Scanner : Screen("obd2_scanner")
+    object EcoScan : Screen("ecoscan")
     object PasswordVault : Screen("password_vault")
     object TotpAuthenticator : Screen("totp_authenticator")
     object MediaPlayer : Screen("media_player") {

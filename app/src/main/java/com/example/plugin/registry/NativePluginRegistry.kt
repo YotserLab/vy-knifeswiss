@@ -331,6 +331,21 @@ object NativePluginRegistry {
             }
         })
 
+        PluginManager.registerNativePlugin(object : BaseNativePlugin(
+            id = "ecoscan_obd2",
+            title = "EcoScan OBD2",
+            description = "Diagnóstico de eficiência energética (60s), score 0–100 e parecer IA automotivo",
+            category = PluginCategory.UTILITIES,
+            icon = Icons.Default.Speed,
+            route = Screen.EcoScan.route
+        ) {
+            override fun registerNavigation(navGraphBuilder: NavGraphBuilder, navController: NavController) {
+                navGraphBuilder.composable(route) {
+                    com.example.ui.screens.obd.EcoScanScreen { navController.popBackStack() }
+                }
+            }
+        })
+
         // --- SECURITY & PRIVACY ---
         PluginManager.registerNativePlugin(object : BaseNativePlugin(
             id = "password_vault",

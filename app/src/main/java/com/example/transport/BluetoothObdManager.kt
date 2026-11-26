@@ -407,6 +407,25 @@ class BluetoothObdManager(private val context: Context) {
         }
     }
 
+    /**
+     * Polls the 10 core EcoScan PIDs in a single pass for 500ms high-frequency efficiency diagnostics.
+     * // ECO-R04
+     */
+    suspend fun pollEcoScanSnapshot(): ObdData? = withContext(Dispatchers.IO) {
+        if (!_isConnected.value || transport?.isOpen != true) return@withContext null
+        var snapshot = _obdData.value
+        val ecoScanPids = listOf("0105", "0106", "0107", "010B", "010C", "010D", "010E", "0111", "0114", "0142")
+        for (cmd in ecoScanPids) {
+            if (!_isConnected.value || transport?.isOpen != true) return@withContext null
+            val raw = sendCommand(cmd)
+            if (raw.isNotBlank()) {
+                snapshot = applyMode01Pid(cmd.substring(2), raw, snapshot)
+            }
+        }
+        _obdData.value = snapshot
+        snapshot
+    }
+
     // ── Mode 01 PID Parser ────────────────────────────────────────────────────
 
     private fun applyMode01Pid(pid: String, raw: String, data: ObdData): ObdData {

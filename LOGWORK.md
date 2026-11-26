@@ -21,3 +21,27 @@
   - M1: Semaphore de 32 slots recusa conexão extra + deadline total de 30s no head (anti-slowloris).
   - M3: stream aberto antes dos headers — arquivo removido por cleanupExpired entre check e open retorna 404 em vez de truncar.
 - Residual aceitável: requisição LF-only/CR-only segura thread até o deadline de 30s, agora limitado a 32 conexões.
+
+
+## 2026-11-25 - Especificação Spec-First do domínio EcoScan OBD2
+- Realizada entrevista de alinhamento e criada especificação do domínio `ecoscan` (prefixo `ECO`, regras `ECO-R01` a `ECO-R15`) cobrindo:
+  - Módulo integrado no VYKnifeSwiss em dark mode com conexão ELM327 Bluetooth ou Modo Simulação explícito (com banner "SIMULAÇÃO" e 3 cenários, isolado de conexões reais).
+  - Perfil padrão calibrado para o Renault Sandero Stepway 1.6 16V SCe Flex (marcha lenta ~750 RPM, faixa 650–950 RPM).
+  - Validação de pré-condições (bloqueio se > 0 km/h; confirmação explícita com ressalva se ECT < 85°C ou RPM fora de 650–950) e coleta automatizada de 60s a 500ms (PIDs `05, 06, 07, 0B, 0C, 0D, 0E, 11, 14, 42` + DTCs Mode `03`/`07`), abortando se houver queda ou movimento.
+  - Motor de cálculos automáticos: Fuel Trim Total, frequência da Sonda Lambda B1S1 (cruzamentos por 0,45V entre <0,2V e >0,7V), MAP em lenta, estabilidade térmica (ECT), carbonização do TBI (TPS) e Score 0–100 ponderado (25/25/20/15/15 menos 15 pts por DTC confirmado ativo, com clamp `0..100`).
+  - Integração sob demanda com especialista IA multi-provedor (**Groq**, **Mistral**, **DeepSeek** e **Gemini**) via chave BYOK salva em `SecurePrefs` (Android Keystore) e funcionamento 100% offline sem chave/rede.
+  - Relatório persistido no Room cifrado (`NF03`), medidor visual Verde/Amarelo/Vermelho, exportação PDF e comparação "Antes vs Depois".
+- Atualizados `spec/spec.yaml` (`NF02`, escopo e lista de domínios), `spec/checklist.yaml` e `spec/tarefas.yaml` (fatias verticais `T15` a `T18`).
+- Executado `check.py check --plan` (OK: 15 domínios, 198 regras, 84 itens de checklist) e `check.py report` (`spec/SPEC.md` atualizado).
+
+## 2026-11-25 - Implementação Completa do Módulo EcoScan OBD2 (T15 a T18)
+- Implementado módulo completo de diagnóstico de eficiência energética automotiva sob `com.example.ecoscan` e `com.example.ui.screens.obd.EcoScanScreen`:
+  - `EcoScanModels.kt` & `EcoScanCalculator.kt`: perfil padrão `SANDERO_16_16V_SCE_FLEX`, validação de pré-condições (`ECO-R03`), cálculo de Fuel Trim Total (`ECO-R06`), contagem de cruzamentos 0,45V e Hz da Sonda Lambda B1S1 (`ECO-R07`), MAP em lenta (`ECO-R08`), estabilidade térmica ECT (`ECO-R09`), carbonização TBI/TPS (`ECO-R10`), Score ponderado `0..100` com desconto de 15 pts por DTC confirmado ativo (`ECO-R11`), serialização JSON em Kotlin puro (`ECO-R13`) e parecer determinístico offline (`ECO-R14`).
+  - `EcoScanSimulator.kt`: modo demonstração explícito com 3 cenários (`HEALTHY`, `LEAN_AIR_LEAK_SLOW_O2`, `DIRTY_TBI_OPEN_THERMOSTAT`) (`ECO-R01`).
+  - `BluetoothObdManager.pollEcoScanSnapshot()` & `EcoScanCollector.kt`: coleta guiada de 60s a 500ms dos 10 PIDs (`05, 06, 07, 0B, 0C, 0D, 0E, 11, 14, 42`) + DTCs Mode `03`/`07`, abortando com descarte parcial em caso de queda ou movimento (`> 0 km/h`) (`ECO-R04`, `ECO-R05`).
+  - `EcoScanAiClient.kt`: integração multi-provedor sob demanda (**Groq**, **Mistral**, **DeepSeek**, **Gemini**) com chaves BYOK em `SecurePrefs` (Android Keystore) e fallback offline (`ECO-R12`, `ECO-R13`, `ECO-R14`).
+  - `EcoScanStorage.kt`, `AppDatabase.kt` (v7 SQLCipher), `EcoScanPdfExporter.kt` e `EcoScanScreen.kt`: UI dark mode, medidor visual Verde/Amarelo/Vermelho, cartões por sistema, exportação A4 PDF via `FileProvider` e comparação Antes vs Depois (`ECO-R15`), registrada em `Screen.EcoScan` e `NativePluginRegistry`.
+- Validação:
+  - `EcoScanSpecTest` (15 testes unitários cobrindo `ECO-R01` a `ECO-R15`): aprovado (`BUILD SUCCESSFUL`).
+  - `check.py trace`: zero lacunas nas regras `ECO-R01` a `ECO-R15`.
+  - Bump de versão para `1.1.59` (`versionCode=168`) em `version.properties`.

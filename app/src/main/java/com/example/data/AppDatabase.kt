@@ -8,6 +8,8 @@ import com.example.utils.crypto.DatabaseKeyManager
 import com.example.transport.ObdSessionEntity
 import com.example.transport.ObdLogEntryEntity
 import com.example.transport.ObdDao
+import com.example.ecoscan.EcoScanReportEntity
+import com.example.ecoscan.EcoScanDao
 import net.sqlcipher.database.SupportFactory
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
@@ -25,9 +27,10 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
         VaultEntry::class,
         TotpAccount::class,
         ObdSessionEntity::class,
-        ObdLogEntryEntity::class
+        ObdLogEntryEntity::class,
+        EcoScanReportEntity::class
     ], 
-    version = 6, 
+    version = 7, 
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -39,6 +42,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun vaultDao(): VaultDao
     abstract fun totpDao(): TotpDao
     abstract fun obdDao(): ObdDao
+    abstract fun ecoScanDao(): EcoScanDao
 
     companion object {
         @Volatile
