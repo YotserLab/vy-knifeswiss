@@ -1,0 +1,20 @@
+dominio: agenda
+prefixo: AGD
+resumo: "Calendário local com visões de mês, semana e dia, mesclando eventos offline (calendar_backup_prefs) e do calendário do sistema."
+entidades:
+  LocalCalendarEvent: [title, description, dateString, timeString, calendarName]
+estados:
+  LocalCalendarEvent: "criado -> listado nas visões -> removido"
+permissoes:
+  usuario: [alternar visão mês/semana/dia, criar evento local, ver eventos do sistema]
+regras:
+  AGD-R01: "calendário oferece seletor de visão com três modos: mês (grade), semana e dia"
+  AGD-R02: "visão semana lista os eventos agrupados por dia nos 7 dias da semana do dia selecionado"
+  AGD-R03: "visão dia lista só os eventos do dia selecionado, ordenados por horário"
+  AGD-R04: "visões usam a mesma fonte de eventos: locais (prefs evt_*) + sistema quando READ_CALENDAR concedido"
+casos_de_uso:
+  CU01: "usuário alterna entre visões mês/semana/dia -> AGD-R01"
+  CU02: "usuário vê agenda da semana corrente -> AGD-R02"
+  CU03: "usuário vê compromissos de um dia -> AGD-R03"
+bordas:
+  - "sem permissão de calendário -> AGD-R04 (só eventos locais)"

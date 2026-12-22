@@ -440,6 +440,11 @@ fun CalendarSectionView() {
     var selectedYear by remember { mutableIntStateOf(nowCal.get(Calendar.YEAR)) }
     var selectedMonth by remember { mutableIntStateOf(nowCal.get(Calendar.MONTH)) }
 
+    // AGD-R01: visões mês / semana / dia
+    var viewMode by remember { mutableIntStateOf(0) }
+    val dfDay = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
+    var selectedDayString by remember { mutableStateOf(dfDay.format(nowCal.time)) }
+
     val requestPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
@@ -558,6 +563,30 @@ fun CalendarSectionView() {
 
                 Spacer(modifier = Modifier.height(4.dp))
 
+                // AGD-R01: seletor de visão mês / semana / dia
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    listOf(
+                        Res.get(R.string.visao_mes),
+                        Res.get(R.string.visao_semana),
+                        Res.get(R.string.visao_dia)
+                    ).forEachIndexed { idx, label ->
+                        FilterChip(
+                            selected = viewMode == idx,
+                            onClick = { viewMode = idx },
+                            label = { Text(label, fontSize = 11.sp) },
+                            modifier = Modifier.padding(horizontal = 3.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                    }
+                }
+
+                if (viewMode == 0) {
                 LazyRow(
                     state = monthListState,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -587,12 +616,14 @@ fun CalendarSectionView() {
                         )
                     }
                 }
+                }
             }
         }
         } // end item (header card)
 
         item { Spacer(modifier = Modifier.height(8.dp)) }
 
+        if (viewMode == 0) {
         item {
         Box(
             modifier = Modifier
@@ -643,14 +674,121 @@ fun CalendarSectionView() {
             }
         }
         } // end item (calendar box)
+        }
 
-        // ── Month events ───────────────────────────────────────────────────
+        // AGD-R02: visão semana — 7 dias da semana do dia selecionado
+        if (viewMode == 1) {
+            item {
+                val selCal = Calendar.getInstance().apply {
+                    time = dfDay.parse(selectedDayString) ?: nowCal.time
+                }
+                val weekStart = (selCal.clone() as Calendar).apply {
+                    add(Calendar.DAY_OF_YEAR, -(get(Calendar.DAY_OF_WEEK) - firstDayOfWeek + 7) % 7)
+                }
+                val weekDates = (0 until 7).map { i ->
+                    (weekStart.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, i) }
+                }
+                val weekStrings = weekDates.map { dfDay.format(it.time) }
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = {
+                                selCal.add(Calendar.DAY_OF_YEAR, -7)
+                                selectedDayString = dfDay.format(selCal.time)
+                            }) { Icon(Icons.Default.KeyboardArrowLeft, Res.get(R.string.semana_anterior)) }
+                            val ws = weekStrings.first().split("-")
+                            val we = weekStrings.last().split("-")
+                            Text(Res.get(R.string.semana_de_x_a_x, "${ws[2]}/${ws[1]}", "${we[2]}/${we[1]}"),
+                                fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            IconButton(onClick = {
+                                selCal.add(Calendar.DAY_OF_YEAR, 7)
+                                selectedDayString = dfDay.format(selCal.time)
+                            }) { Icon(Icons.Default.KeyboardArrowRight, Res.get(R.string.proxima_semana)) }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            weekStrings.forEachIndexed { i, dstr ->
+                                val d = dstr.split("-")
+                                val evCount = localCalendarEvents.count { it.dateString == dstr }
+                                val isSel = dstr == selectedDayString
+                                val isToday = dstr == dfDay.format(nowCal.time)
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (isSel) MaterialTheme.colorScheme.primary
+                                            else if (isToday) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                                            else Color.Transparent
+                                        )
+                                        .padding(vertical = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(d[2], fontSize = 13.sp, fontWeight = if (isSel || isToday) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                                    Text(if (evCount > 0) "• $evCount" else "", fontSize = 10.sp,
+                                        color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item { Spacer(modifier = Modifier.height(12.dp)) }
 
+        // AGD-R02/R03/R04: lista de eventos conforme a visão (mesma fonte de dados)
         val monthPrefix = String.format("%04d-%02d", selectedYear, selectedMonth + 1)
-        val monthEvents = localCalendarEvents
-            .filter { it.dateString.startsWith(monthPrefix) }
-            .sortedBy { it.dateString + it.timeString }
+        val shownEvents = when (viewMode) {
+            1 -> {
+                val selCal = Calendar.getInstance().apply { time = dfDay.parse(selectedDayString) ?: nowCal.time }
+                val weekStart = (selCal.clone() as Calendar).apply {
+                    add(Calendar.DAY_OF_YEAR, -(get(Calendar.DAY_OF_WEEK) - firstDayOfWeek + 7) % 7)
+                }
+                val weekStrings = (0 until 7).map {
+                    dfDay.format((weekStart.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, it) }.time)
+                }.toSet()
+                localCalendarEvents.filter { it.dateString in weekStrings }
+            }
+            // AGD-R03: visão dia filtra só o dia selecionado
+            2 -> localCalendarEvents.filter { it.dateString == selectedDayString }
+            // AGD-R04: todas as visões usam localCalendarEvents (prefs + sistema)
+            else -> localCalendarEvents.filter { it.dateString.startsWith(monthPrefix) }
+        }.sortedBy { it.dateString + it.timeString }
+
+        if (viewMode == 2) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = {
+                        val c = Calendar.getInstance().apply { time = dfDay.parse(selectedDayString) ?: nowCal.time }
+                        c.add(Calendar.DAY_OF_YEAR, -1)
+                        selectedDayString = dfDay.format(c.time)
+                    }) { Icon(Icons.Default.KeyboardArrowLeft, Res.get(R.string.dia_anterior)) }
+                    val p = selectedDayString.split("-")
+                    Text(Res.get(R.string.dia_x, "${p[2]}/${p[1]}/${p[0]}"),
+                        fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    IconButton(onClick = {
+                        val c = Calendar.getInstance().apply { time = dfDay.parse(selectedDayString) ?: nowCal.time }
+                        c.add(Calendar.DAY_OF_YEAR, 1)
+                        selectedDayString = dfDay.format(c.time)
+                    }) { Icon(Icons.Default.KeyboardArrowRight, Res.get(R.string.proximo_dia)) }
+                }
+            }
+        }
 
         item {
             Row(
@@ -661,7 +799,11 @@ fun CalendarSectionView() {
                     tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = Res.get(R.string.eventos_de_x_selectedmonth_x_x, (monthsShort[selectedMonth]), selectedYear, (monthEvents.size)),
+                    text = when (viewMode) {
+                        1 -> Res.get(R.string.eventos_da_semana_x, shownEvents.size)
+                        2 -> Res.get(R.string.eventos_do_dia_x, shownEvents.size)
+                        else -> Res.get(R.string.eventos_de_x_selectedmonth_x_x, (monthsShort[selectedMonth]), selectedYear, (shownEvents.size))
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
@@ -670,16 +812,20 @@ fun CalendarSectionView() {
             Spacer(modifier = Modifier.height(6.dp))
         }
 
-        if (monthEvents.isEmpty()) {
+        if (shownEvents.isEmpty()) {
             item {
                 Text(
-                    Res.get(R.string.nenhum_evento_neste_mes),
+                    when (viewMode) {
+                        1 -> Res.get(R.string.nenhum_evento_nesta_semana)
+                        2 -> Res.get(R.string.nenhum_evento_neste_dia)
+                        else -> Res.get(R.string.nenhum_evento_neste_mes)
+                    },
                     color = Color.Gray, fontSize = 13.sp,
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
             }
         } else {
-            items(monthEvents) { ev ->
+            items(shownEvents) { ev ->
                 val p = ev.dateString.split("-")
                 val shortDate = Res.get(R.string.x_2_x_1, (p[2]), (p[1]))
                 Card(
