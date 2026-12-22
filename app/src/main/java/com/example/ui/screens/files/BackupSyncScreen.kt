@@ -52,6 +52,8 @@ import com.example.transport.ObdSessionEntity
 import com.example.transport.ObdLogEntryEntity
 import com.example.ecoscan.EcoScanReportEntity
 import com.example.utils.ToolStateStore
+import com.example.utils.crypto.VaultCrypto
+import com.example.utils.crypto.TotpSecretCrypto
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,6 +70,8 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
     val playlistDao = remember { database.playlistDao() }
     val obdDao = remember { database.obdDao() }
     val ecoScanDao = remember { database.ecoScanDao() }
+    val vaultDao = remember { database.vaultDao() }
+    val totpDao = remember { database.totpDao() }
 
     // Backup & Restore state variables
     var backupJsonPreview by remember { mutableStateOf("") }
@@ -84,6 +88,21 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
     var includeObd by remember { mutableStateOf(true) }
     var includeToolState by remember { mutableStateOf(true) }
     var includeHistory by remember { mutableStateOf(true) }
+    // BAK-R03/R05: cofre/2FA entram só como blob cifrado por PIN
+    var includeVault by remember { mutableStateOf(false) }
+    var vaultPinForBackup by remember { mutableStateOf<String?>(null) }
+    var vaultPinInput by remember { mutableStateOf("") }
+    var showVaultPinDialog by remember { mutableStateOf(false) }
+    var pendingVaultAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    // BAK-R05: exige PIN do cofre verificado antes de tocar em segredos
+    fun withVaultPinIfNeeded(needsVault: Boolean, action: () -> Unit) {
+        if (needsVault && vaultPinForBackup == null) {
+            pendingVaultAction = action
+            vaultPinInput = ""
+            showVaultPinDialog = true
+        } else action()
+    }
 
     // Cloud sync state
     val tokenStore = remember { CloudTokenStore(context) }
@@ -309,8 +328,41 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
             rootObj.put("ecoscan_reports", repArray)
         }
 
-        // BAK-R03: cofre (vaultDao) e TOTP (totpDao) propositalmente fora do
-        // backup em claro — segredos exportam só via .vyvault cifrado.
+        // BAK-R03/R05: cofre/TOTP só como blob cifrado por PIN — plaintext
+        // nunca toca o JSON externo.
+        if (includeVault && !vaultPinForBackup.isNullOrEmpty()) {
+            val pin = vaultPinForBackup!!
+            val inner = JSONObject()
+            val entriesArr = JSONArray()
+            for (e in vaultDao.getAll().first()) {
+                entriesArr.put(JSONObject().apply {
+                    put("title", e.title)
+                    put("username", e.username)
+                    put("password", VaultCrypto.decrypt(e.encryptedPassword, pin, context) ?: "")
+                    put("url", e.url)
+                    put("notes", e.notes)
+                    put("category", e.category)
+                    put("customCategory", e.customCategory)
+                    put("isFavorite", e.isFavorite)
+                })
+            }
+            inner.put("entries", entriesArr)
+            val totpArr = JSONArray()
+            for (a in totpDao.getAllList()) {
+                totpArr.put(JSONObject().apply {
+                    put("issuer", a.issuer)
+                    put("accountName", a.accountName)
+                    put("secret", TotpSecretCrypto.decryptSecret(a.encryptedSecret))
+                    put("algorithm", a.algorithm)
+                    put("digits", a.digits)
+                    put("period", a.period)
+                    put("iconColor", a.iconColor)
+                    put("position", a.position)
+                })
+            }
+            inner.put("totp", totpArr)
+            rootObj.put("vault_encrypted", VaultCrypto.encryptBackupPayload(inner.toString(), pin))
+        }
 
         // BAK-R01: 7. tool_state prefs + histórico de ferramentas
         if (includeToolState) {
@@ -617,6 +669,50 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
                 }
             }
 
+            // BAK-R02/R05: cofre/TOTP — blob decifrado com o PIN do backup e
+            // re-cifrado com as chaves deste device antes de persistir.
+            if (root.has("vault_encrypted") && includeVault && !vaultPinForBackup.isNullOrEmpty()) {
+                val pin = vaultPinForBackup!!
+                val innerJson = VaultCrypto.decryptBackupPayload(root.getString("vault_encrypted"), pin)
+                if (innerJson != null) {
+                    val inner = JSONObject(innerJson)
+                    // se o cofre ainda não existe neste device, o PIN do backup vira o novo PIN
+                    if (!VaultCrypto.isVaultSetup(context)) VaultCrypto.setupPin(context, pin)
+                    if (overwriteMode) {
+                        vaultDao.getAll().first().forEach { vaultDao.delete(it.id) }
+                        totpDao.deleteAll()
+                    }
+                    val entriesArr = inner.optJSONArray("entries") ?: JSONArray()
+                    for (i in 0 until entriesArr.length()) {
+                        val e = entriesArr.getJSONObject(i)
+                        vaultDao.insert(VaultEntry(
+                            title = e.getString("title"),
+                            username = e.optString("username", ""),
+                            encryptedPassword = VaultCrypto.encrypt(e.optString("password", ""), pin, context),
+                            url = e.optString("url", ""),
+                            notes = e.optString("notes", ""),
+                            category = e.optString("category", "login"),
+                            customCategory = e.optString("customCategory", ""),
+                            isFavorite = e.optBoolean("isFavorite", false)
+                        ))
+                    }
+                    val totpArr = inner.optJSONArray("totp") ?: JSONArray()
+                    for (i in 0 until totpArr.length()) {
+                        val a = totpArr.getJSONObject(i)
+                        totpDao.insert(TotpAccount(
+                            issuer = a.getString("issuer"),
+                            accountName = a.getString("accountName"),
+                            encryptedSecret = TotpSecretCrypto.encryptSecret(a.getString("secret")),
+                            algorithm = a.optString("algorithm", "SHA1"),
+                            digits = a.optInt("digits", 6),
+                            period = a.optInt("period", 30),
+                            iconColor = a.optString("iconColor", "#00D4FF"),
+                            position = a.optInt("position", 0)
+                        ))
+                    }
+                }
+            }
+
             // BAK-R02: 7. tool_state + histórico
             if (root.has("tool_state") && includeToolState) {
                 ToolStateStore.importAll(context, root.getJSONObject("tool_state"), overwriteMode)
@@ -734,6 +830,11 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
                             Checkbox(checked = includeHistory, onCheckedChange = { includeHistory = it })
                             Text(Res.get(R.string.historico), fontSize = 13.sp)
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // BAK-R03: cofre só entra cifrado — opt-in explícito
+                            Checkbox(checked = includeVault, onCheckedChange = { includeVault = it })
+                            Text(Res.get(R.string.cofre_2fa_cifrado), fontSize = 13.sp)
+                        }
                     }
                 }
             }
@@ -834,6 +935,7 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
                                     } else {
                                         Button(
                                             onClick = {
+                                                withVaultPinIfNeeded(includeVault) {
                                                 activeSyncProvider = provider
                                                 coroutineScope.launch {
                                                     val json = generateBackupJsonString()
@@ -845,6 +947,7 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
                                                         Toast.makeText(context, Res.get(R.string.falha_no_upload_para_x, (provider.label)), Toast.LENGTH_SHORT).show()
                                                     }
                                                     activeSyncProvider = null
+                                                }
                                                 }
                                             },
                                             enabled = !isSyncing,
@@ -973,6 +1076,7 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
                         // Generate Backup action button
                         Button(
                             onClick = {
+                                withVaultPinIfNeeded(includeVault) {
                                 coroutineScope.launch {
                                     val dataJson = generateBackupJsonString()
                                     backupJsonPreview = dataJson
@@ -1003,6 +1107,7 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
                                     val clip = ClipData.newPlainText(Res.get(R.string.backup_canivete_suico), dataJson)
                                     clipboard.setPrimaryClip(clip)
                                 }
+                                }
                             },
                             modifier = Modifier.weight(1.2f),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
@@ -1017,8 +1122,10 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
                         // Save As / Download Button
                         Button(
                             onClick = {
-                                val fileName = "canivete_suico_backup_${System.currentTimeMillis() / 1000}.json"
-                                createDocumentLauncher.launch(fileName)
+                                withVaultPinIfNeeded(includeVault) {
+                                    val fileName = "canivete_suico_backup_${System.currentTimeMillis() / 1000}.json"
+                                    createDocumentLauncher.launch(fileName)
+                                }
                             },
                             modifier = Modifier.weight(1.2f),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
@@ -1265,6 +1372,7 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
                     TextButton(
                         onClick = {
                             if (inputRestoreJson.trim().isNotEmpty()) {
+                                withVaultPinIfNeeded(includeVault && inputRestoreJson.contains("vault_encrypted")) {
                                 coroutineScope.launch {
                                     val fine = restoreBackupFromJson(inputRestoreJson, overwriteMode = false)
                                     if (fine) {
@@ -1274,6 +1382,7 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
                                     } else {
                                         Toast.makeText(context, Res.get(R.string.erro_ao_analisar_o_json_do_backup_verifi), Toast.LENGTH_LONG).show()
                                     }
+                                }
                                 }
                             }
                         }
@@ -1285,6 +1394,7 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
                     Button(
                         onClick = {
                             if (inputRestoreJson.trim().isNotEmpty()) {
+                                withVaultPinIfNeeded(includeVault && inputRestoreJson.contains("vault_encrypted")) {
                                 coroutineScope.launch {
                                     val fine = restoreBackupFromJson(inputRestoreJson, overwriteMode = true)
                                     if (fine) {
@@ -1294,6 +1404,7 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
                                     } else {
                                         Toast.makeText(context, Res.get(R.string.erro_ao_analisar_o_json_do_backup_verifi_2), Toast.LENGTH_LONG).show()
                                     }
+                                }
                                 }
                             }
                         },
@@ -1305,6 +1416,48 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { showRestoreDialog = false }) {
+                    Text(Res.get(R.string.cancelar))
+                }
+            }
+        )
+    }
+
+    // BAK-R05: diálogo de PIN do cofre — exigido para exportar/restaurar o blob vault_encrypted
+    if (showVaultPinDialog) {
+        AlertDialog(
+            onDismissRequest = { showVaultPinDialog = false; pendingVaultAction = null },
+            title = { Text(Res.get(R.string.pin_do_cofre), fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text(Res.get(R.string.pin_cofre_necessario_para_incluir_segredos), fontSize = 12.sp, color = Color.Gray)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = vaultPinInput,
+                        onValueChange = { vaultPinInput = it },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        label = { Text(Res.get(R.string.pin_do_cofre)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (VaultCrypto.verifyPin(context, vaultPinInput)) {
+                            vaultPinForBackup = vaultPinInput
+                            showVaultPinDialog = false
+                            val action = pendingVaultAction
+                            pendingVaultAction = null
+                            action?.invoke()
+                        } else {
+                            Toast.makeText(context, Res.get(R.string.pin_incorreto), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                ) { Text(Res.get(R.string.confirmar)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showVaultPinDialog = false; pendingVaultAction = null }) {
                     Text(Res.get(R.string.cancelar))
                 }
             }

@@ -36,14 +36,24 @@ class BackupSpecTest {
         assertTrue(s.contains("listIdMap") && s.contains("plIdMap") && s.contains("sessIdMap"))
     }
 
-    // BAK-R03: cofre/TOTP ficam fora do backup em claro
+    // BAK-R03: cofre/TOTP só entram no backup dentro do blob cifrado vault_encrypted
     @Test
-    fun test_BAK_R03_vault_totp_excluded() {
+    fun test_BAK_R03_vault_only_as_encrypted_blob() {
         val s = src(screen)
-        assertFalse("vaultDao no backup", s.contains("vaultDao"))
-        assertFalse("totpDao no backup", s.contains("totpDao"))
-        assertFalse(s.contains("encryptedPassword") && s.contains("rootObj"))
-        assertFalse(s.contains("encryptedSecret") && s.contains("rootObj"))
+        assertTrue(s.contains("\"vault_encrypted\""))
+        assertTrue(s.contains("encryptBackupPayload"))
+        assertFalse("entradas do cofre como array em claro", s.contains("rootObj.put(\"vault_entries\""))
+        assertFalse("TOTP como array em claro", s.contains("rootObj.put(\"totp_accounts\""))
+    }
+
+    // BAK-R05: export/restore do cofre exige PIN verificado
+    @Test
+    fun test_BAK_R05_vault_requires_pin() {
+        val s = src(screen)
+        assertTrue(s.contains("VaultCrypto.verifyPin"))
+        assertTrue(s.contains("withVaultPinIfNeeded"))
+        assertTrue(s.contains("decryptBackupPayload"))
+        assertTrue(s.contains("showVaultPinDialog"))
     }
 
     // BAK-R04: restore é ação explícita via seletor de arquivo; modo merge/sobrescrever

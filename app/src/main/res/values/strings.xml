@@ -3384,4 +3384,8 @@ Check permissions or verify path exists.</string>
     <string name="nenhum_evento_nesta_semana">No events this week.</string>
     <string name="nenhum_evento_neste_dia">No events this day.</string>
     <string name="erro_ao_ler_arquivo_de_backup">Error reading backup file: %1$s</string>
+    <string name="cofre_2fa_cifrado">Vault/2FA (encrypted)</string>
+    <string name="pin_do_cofre">Vault PIN</string>
+    <string name="pin_cofre_necessario_para_incluir_segredos">Enter your vault PIN to include passwords and 2FA secrets encrypted in this backup.</string>
+    <string name="pin_incorreto">Incorrect PIN</string>
 </resources>

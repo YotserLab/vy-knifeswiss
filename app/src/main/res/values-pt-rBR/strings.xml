@@ -3388,4 +3388,8 @@ Certifique-se de ter desativado o 2FA antes de remover.</string>
     <string name="nenhum_evento_nesta_semana">Nenhum evento nesta semana.</string>
     <string name="nenhum_evento_neste_dia">Nenhum evento neste dia.</string>
     <string name="erro_ao_ler_arquivo_de_backup">Erro ao ler arquivo de backup: %1$s</string>
+    <string name="cofre_2fa_cifrado">Cofre/2FA (cifrado)</string>
+    <string name="pin_do_cofre">PIN do Cofre</string>
+    <string name="pin_cofre_necessario_para_incluir_segredos">Digite o PIN do cofre para incluir senhas e segredos 2FA cifrados neste backup.</string>
+    <string name="pin_incorreto">PIN incorreto</string>
 </resources>
