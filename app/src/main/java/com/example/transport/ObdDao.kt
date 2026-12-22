@@ -47,4 +47,10 @@ interface ObdDao {
 
     @Query("SELECT * FROM obd_log_entries WHERE sessionId = :sessionId ORDER BY timestampMs ASC")
     suspend fun getLogsForSession(sessionId: Long): List<ObdLogEntryEntity>
+
+    @Query("DELETE FROM obd_sessions")
+    suspend fun clearSessions()
+
+    @Query("DELETE FROM obd_log_entries")
+    suspend fun clearLogEntries()
 }

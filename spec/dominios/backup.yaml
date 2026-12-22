@@ -1,0 +1,20 @@
+dominio: backup
+prefixo: BAK
+resumo: "Backup completo dos dados do app em JSON exportável e restauração após update/reinstalação."
+entidades:
+  BackupJson: [backup_version, timestamp, tabelas Room, prefs de estado]
+estados:
+  BackupJson: "gerado -> exportado/compartilhado -> importado -> restaurado"
+permissoes:
+  usuario: [gerar backup completo, escolher seções, restaurar de arquivo]
+regras:
+  BAK-R01: "backup exporta JSON único com kanban, alarmes, calendário, compras, histórico, playlists, OBD, EcoScan e tool_state"
+  BAK-R02: "restore lê o JSON e reinsere registros via DAOs preservando conteúdo; IDs auto-gerados são recriados"
+  BAK-R03: "cofre/TOTP ficam fora do backup em claro; usam export .vyvault cifrado próprio"
+  BAK-R04: "restore é ação explícita do usuário via seletor de arquivo; modo merge ou sobrescrever"
+casos_de_uso:
+  CU01: "usuário gera backup completo antes de trocar de aparelho -> BAK-R01"
+  CU02: "usuário reinstala o app e restaura seus dados -> BAK-R02, BAK-R04"
+bordas:
+  - "JSON de versão antiga (backup_version < atual) restaura só as seções presentes -> BAK-R02"
+  - "segredos do cofre não vão em claro para o JSON -> BAK-R03"

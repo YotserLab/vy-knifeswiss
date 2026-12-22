@@ -48,6 +48,10 @@ import java.text.SimpleDateFormat
 import java.util.*
 import com.example.R
 import com.example.Res
+import com.example.transport.ObdSessionEntity
+import com.example.transport.ObdLogEntryEntity
+import com.example.ecoscan.EcoScanReportEntity
+import com.example.utils.ToolStateStore
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +63,11 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
     val alarmDao = remember { database.smartAlarmDao() }
     val calendarPrefs = remember { context.getSharedPreferences("calendar_backup_prefs", Context.MODE_PRIVATE) }
     val historyDao = remember { database.historyDao() }
+    // BAK-R01: DAOs das demais tabelas exportáveis
+    val shoppingDao = remember { database.shoppingDao() }
+    val playlistDao = remember { database.playlistDao() }
+    val obdDao = remember { database.obdDao() }
+    val ecoScanDao = remember { database.ecoScanDao() }
 
     // Backup & Restore state variables
     var backupJsonPreview by remember { mutableStateOf("") }
@@ -70,6 +79,11 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
     var includeKanban by remember { mutableStateOf(true) }
     var includeAlarms by remember { mutableStateOf(true) }
     var includeCalendar by remember { mutableStateOf(true) }
+    var includeShopping by remember { mutableStateOf(true) }
+    var includePlaylists by remember { mutableStateOf(true) }
+    var includeObd by remember { mutableStateOf(true) }
+    var includeToolState by remember { mutableStateOf(true) }
+    var includeHistory by remember { mutableStateOf(true) }
 
     // Cloud sync state
     val tokenStore = remember { CloudTokenStore(context) }
@@ -182,6 +196,138 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
             rootObj.put("calendar_events", calendarArray)
         }
 
+        // BAK-R01: 4. Shopping lists + items
+        if (includeShopping) {
+            val lists = shoppingDao.getAllLists().first()
+            val listsArray = JSONArray()
+            val itemsArray = JSONArray()
+            for (list in lists) {
+                listsArray.put(JSONObject().apply {
+                    put("id", list.id)
+                    put("title", list.title)
+                    put("timestamp", list.timestamp)
+                })
+                for (item in shoppingDao.getItemsForList(list.id).first()) {
+                    itemsArray.put(JSONObject().apply {
+                        put("id", item.id)
+                        put("listId", item.listId)
+                        put("name", item.name)
+                        put("isChecked", item.isChecked)
+                    })
+                }
+            }
+            rootObj.put("shopping_lists", listsArray)
+            rootObj.put("shopping_items", itemsArray)
+        }
+
+        // BAK-R01: 5. Media playlists + items
+        if (includePlaylists) {
+            val playlists = playlistDao.getAllPlaylists().first()
+            val plArray = JSONArray()
+            val plItemsArray = JSONArray()
+            for (pl in playlists) {
+                plArray.put(JSONObject().apply {
+                    put("id", pl.id)
+                    put("name", pl.name)
+                    put("description", pl.description)
+                    put("timestamp", pl.timestamp)
+                })
+                for (item in playlistDao.getItemsForPlaylistSync(pl.id)) {
+                    plItemsArray.put(JSONObject().apply {
+                        put("id", item.id)
+                        put("playlistId", item.playlistId)
+                        put("name", item.name)
+                        put("path", item.path)
+                        put("size", item.size)
+                        put("type", item.type)
+                        put("isLocal", item.isLocal)
+                    })
+                }
+            }
+            rootObj.put("media_playlists", plArray)
+            rootObj.put("playlist_items", plItemsArray)
+        }
+
+        // BAK-R01: 6. OBD sessions + log entries + EcoScan reports
+        if (includeObd) {
+            val sessions = obdDao.getAllSessions().first()
+            val sessArray = JSONArray()
+            val logsArray = JSONArray()
+            for (s in sessions) {
+                sessArray.put(JSONObject().apply {
+                    put("id", s.id)
+                    put("startTimeMs", s.startTimeMs)
+                    put("endTimeMs", s.endTimeMs)
+                    put("vehicleName", s.vehicleName)
+                    put("maxRpm", s.maxRpm)
+                    put("maxSpeedKmh", s.maxSpeedKmh)
+                    put("distanceKm", s.distanceKm.toDouble())
+                    put("fuelConsumedL", s.fuelConsumedL.toDouble())
+                })
+                for (e in obdDao.getLogsForSession(s.id)) {
+                    logsArray.put(JSONObject().apply {
+                        put("sessionId", e.sessionId)
+                        put("timestampMs", e.timestampMs)
+                        put("rpm", e.rpm)
+                        put("speedKmh", e.speedKmh)
+                        put("engineLoadPct", e.engineLoadPct.toDouble())
+                        put("coolantTempC", e.coolantTempC)
+                        put("voltage", e.voltage.toDouble())
+                    })
+                }
+            }
+            rootObj.put("obd_sessions", sessArray)
+            rootObj.put("obd_log_entries", logsArray)
+
+            val reports = ecoScanDao.getAllReports().first()
+            val repArray = JSONArray()
+            for (r in reports) {
+                repArray.put(JSONObject().apply {
+                    put("id", r.id)
+                    put("timestampUtcMs", r.timestampUtcMs)
+                    put("profileId", r.profileId)
+                    put("profileName", r.profileName)
+                    put("isSimulation", r.isSimulation)
+                    put("scenarioName", r.scenarioName)
+                    put("preConditionCaveat", r.preConditionCaveat)
+                    put("scoreGeral", r.scoreGeral)
+                    put("fuelTrimTotalPct", r.fuelTrimTotalPct.toDouble())
+                    put("o2FrequencyHz", r.o2FrequencyHz.toDouble())
+                    put("o2Crossings", r.o2Crossings)
+                    put("mapAvgKpa", r.mapAvgKpa.toDouble())
+                    put("ectAvgC", r.ectAvgC.toDouble())
+                    put("tpsAvgPct", r.tpsAvgPct.toDouble())
+                    put("rpmAvg", r.rpmAvg.toDouble())
+                    put("timingAvgDeg", r.timingAvgDeg.toDouble())
+                    put("batteryAvgV", r.batteryAvgV.toDouble())
+                    put("confirmedDtcsCsv", r.confirmedDtcsCsv)
+                    put("pendingDtcsCsv", r.pendingDtcsCsv)
+                    put("aiProvider", r.aiProvider)
+                    put("aiAdviceText", r.aiAdviceText)
+                })
+            }
+            rootObj.put("ecoscan_reports", repArray)
+        }
+
+        // BAK-R03: cofre (vaultDao) e TOTP (totpDao) propositalmente fora do
+        // backup em claro — segredos exportam só via .vyvault cifrado.
+
+        // BAK-R01: 7. tool_state prefs + histórico de ferramentas
+        if (includeToolState) {
+            rootObj.put("tool_state", ToolStateStore.exportAll(context))
+        }
+        if (includeHistory) {
+            val histArray = JSONArray()
+            for (h in historyDao.getAllLogs().first()) {
+                histArray.put(JSONObject().apply {
+                    put("toolName", h.toolName)
+                    put("resultSummary", h.resultSummary)
+                    put("timestamp", h.timestamp)
+                })
+            }
+            rootObj.put("history_logs", histArray)
+        }
+
         return rootObj.toString(4) // Formatted JSON indentation
     }
 
@@ -200,6 +346,27 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
                     syncLogList.add(Res.get(R.string.sistema_backup_exportado_para_outro_luga))
                 } catch (e: Exception) {
                     Toast.makeText(context, Res.get(R.string.erro_ao_salvar_backup_x, (e.message)), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    // BAK-R04: seletor de arquivo para restaurar backup .json exportado
+    val openDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                try {
+                    val json = context.contentResolver.openInputStream(uri)?.use {
+                        it.readBytes().toString(Charsets.UTF_8)
+                    }
+                    if (!json.isNullOrBlank()) {
+                        inputRestoreJson = json
+                        showRestoreDialog = true
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(context, Res.get(R.string.erro_ao_ler_arquivo_de_backup, e.message), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -318,6 +485,155 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
                 editor.apply()
             }
 
+            // BAK-R02: 4. Shopping lists + items (remapeia listId)
+            if (root.has("shopping_lists") && includeShopping) {
+                if (overwriteMode) {
+                    shoppingDao.getAllLists().first().forEach { shoppingDao.deleteList(it) }
+                }
+                val listIdMap = mutableMapOf<Long, Long>()
+                val listsArr = root.getJSONArray("shopping_lists")
+                for (i in 0 until listsArr.length()) {
+                    val l = listsArr.getJSONObject(i)
+                    val newId = shoppingDao.insertList(ShoppingList(
+                        title = l.getString("title"),
+                        timestamp = l.optLong("timestamp", System.currentTimeMillis())
+                    ))
+                    listIdMap[l.optLong("id", 0L)] = newId
+                }
+                if (root.has("shopping_items")) {
+                    val itemsArr = root.getJSONArray("shopping_items")
+                    for (i in 0 until itemsArr.length()) {
+                        val it = itemsArr.getJSONObject(i)
+                        shoppingDao.insertItem(ShoppingItem(
+                            listId = listIdMap[it.getLong("listId")] ?: listIdMap.values.firstOrNull() ?: continue,
+                            name = it.getString("name"),
+                            isChecked = it.optBoolean("isChecked", false)
+                        ))
+                    }
+                }
+            }
+
+            // BAK-R02: 5. Media playlists + items (remapeia playlistId)
+            if (root.has("media_playlists") && includePlaylists) {
+                if (overwriteMode) {
+                    playlistDao.getAllPlaylists().first().forEach {
+                        playlistDao.deleteItemsForPlaylist(it.id)
+                        playlistDao.deletePlaylist(it.id)
+                    }
+                }
+                val plIdMap = mutableMapOf<Long, Long>()
+                val plArr = root.getJSONArray("media_playlists")
+                for (i in 0 until plArr.length()) {
+                    val p = plArr.getJSONObject(i)
+                    val newId = playlistDao.insertPlaylist(MediaPlaylist(
+                        name = p.getString("name"),
+                        description = p.optString("description", ""),
+                        timestamp = p.optLong("timestamp", System.currentTimeMillis())
+                    ))
+                    plIdMap[p.optLong("id", 0L)] = newId
+                }
+                if (root.has("playlist_items")) {
+                    val itemsArr = root.getJSONArray("playlist_items")
+                    for (i in 0 until itemsArr.length()) {
+                        val it = itemsArr.getJSONObject(i)
+                        playlistDao.insertPlaylistItem(PlaylistItem(
+                            playlistId = plIdMap[it.getLong("playlistId")] ?: plIdMap.values.firstOrNull() ?: continue,
+                            name = it.getString("name"),
+                            path = it.getString("path"),
+                            size = it.optString("size", ""),
+                            type = it.optString("type", "AUDIO"),
+                            isLocal = it.optBoolean("isLocal", true)
+                        ))
+                    }
+                }
+            }
+
+            // BAK-R02: 6. OBD sessions + logs + EcoScan reports
+            if (root.has("obd_sessions") && includeObd) {
+                if (overwriteMode) {
+                    obdDao.clearLogEntries()
+                    obdDao.clearSessions()
+                }
+                val sessIdMap = mutableMapOf<Long, Long>()
+                val sessArr = root.getJSONArray("obd_sessions")
+                for (i in 0 until sessArr.length()) {
+                    val s = sessArr.getJSONObject(i)
+                    val newId = obdDao.insertSession(ObdSessionEntity(
+                        startTimeMs = s.getLong("startTimeMs"),
+                        endTimeMs = s.optLong("endTimeMs", 0L),
+                        vehicleName = s.optString("vehicleName", ""),
+                        maxRpm = s.optInt("maxRpm", 0),
+                        maxSpeedKmh = s.optInt("maxSpeedKmh", 0),
+                        distanceKm = s.optDouble("distanceKm", 0.0).toFloat(),
+                        fuelConsumedL = s.optDouble("fuelConsumedL", 0.0).toFloat()
+                    ))
+                    sessIdMap[s.optLong("id", 0L)] = newId
+                }
+                if (root.has("obd_log_entries")) {
+                    val logsArr = root.getJSONArray("obd_log_entries")
+                    for (i in 0 until logsArr.length()) {
+                        val e = logsArr.getJSONObject(i)
+                        obdDao.insertLogEntry(ObdLogEntryEntity(
+                            sessionId = sessIdMap[e.getLong("sessionId")] ?: continue,
+                            timestampMs = e.getLong("timestampMs"),
+                            rpm = e.optInt("rpm", 0),
+                            speedKmh = e.optInt("speedKmh", 0),
+                            engineLoadPct = e.optDouble("engineLoadPct", 0.0).toFloat(),
+                            coolantTempC = e.optInt("coolantTempC", 0),
+                            voltage = e.optDouble("voltage", 0.0).toFloat()
+                        ))
+                    }
+                }
+            }
+            if (root.has("ecoscan_reports") && includeObd) {
+                if (overwriteMode) {
+                    ecoScanDao.getAllReports().first().forEach { ecoScanDao.deleteReport(it.id) }
+                }
+                val repArr = root.getJSONArray("ecoscan_reports")
+                for (i in 0 until repArr.length()) {
+                    val r = repArr.getJSONObject(i)
+                    ecoScanDao.insertReport(EcoScanReportEntity(
+                        timestampUtcMs = r.getLong("timestampUtcMs"),
+                        profileId = r.optString("profileId", ""),
+                        profileName = r.optString("profileName", ""),
+                        isSimulation = r.optBoolean("isSimulation", false),
+                        scenarioName = r.optString("scenarioName").ifEmpty { null },
+                        preConditionCaveat = r.optString("preConditionCaveat").ifEmpty { null },
+                        scoreGeral = r.optInt("scoreGeral", 0),
+                        fuelTrimTotalPct = r.optDouble("fuelTrimTotalPct", 0.0).toFloat(),
+                        o2FrequencyHz = r.optDouble("o2FrequencyHz", 0.0).toFloat(),
+                        o2Crossings = r.optInt("o2Crossings", 0),
+                        mapAvgKpa = r.optDouble("mapAvgKpa", 0.0).toFloat(),
+                        ectAvgC = r.optDouble("ectAvgC", 0.0).toFloat(),
+                        tpsAvgPct = r.optDouble("tpsAvgPct", 0.0).toFloat(),
+                        rpmAvg = r.optDouble("rpmAvg", 0.0).toFloat(),
+                        timingAvgDeg = r.optDouble("timingAvgDeg", 0.0).toFloat(),
+                        batteryAvgV = r.optDouble("batteryAvgV", 0.0).toFloat(),
+                        confirmedDtcsCsv = r.optString("confirmedDtcsCsv", ""),
+                        pendingDtcsCsv = r.optString("pendingDtcsCsv", ""),
+                        aiProvider = r.optString("aiProvider").ifEmpty { null },
+                        aiAdviceText = r.optString("aiAdviceText").ifEmpty { null }
+                    ))
+                }
+            }
+
+            // BAK-R02: 7. tool_state + histórico
+            if (root.has("tool_state") && includeToolState) {
+                ToolStateStore.importAll(context, root.getJSONObject("tool_state"), overwriteMode)
+            }
+            if (root.has("history_logs") && includeHistory) {
+                if (overwriteMode) historyDao.clearHistory()
+                val histArr = root.getJSONArray("history_logs")
+                for (i in 0 until histArr.length()) {
+                    val h = histArr.getJSONObject(i)
+                    historyDao.insertLog(HistoryLog(
+                        toolName = h.getString("toolName"),
+                        resultSummary = h.optString("resultSummary", ""),
+                        timestamp = h.optLong("timestamp", System.currentTimeMillis())
+                    ))
+                }
+            }
+
             true
         } catch (e: Exception) {
             e.printStackTrace()
@@ -384,6 +700,39 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = includeCalendar, onCheckedChange = { includeCalendar = it })
                             Text("Agenda", fontSize = 13.sp)
+                        }
+                    }
+                    // BAK-R01: demais seções exportáveis
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = includeShopping, onCheckedChange = { includeShopping = it })
+                            Text(Res.get(R.string.listas_de_compras), fontSize = 13.sp)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = includePlaylists, onCheckedChange = { includePlaylists = it })
+                            Text("Playlists", fontSize = 13.sp)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = includeObd, onCheckedChange = { includeObd = it })
+                            Text("OBD/EcoScan", fontSize = 13.sp)
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = includeToolState, onCheckedChange = { includeToolState = it })
+                            Text(Res.get(R.string.dados_das_ferramentas), fontSize = 13.sp)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = includeHistory, onCheckedChange = { includeHistory = it })
+                            Text(Res.get(R.string.historico), fontSize = 13.sp)
                         }
                     }
                 }
@@ -692,6 +1041,18 @@ fun BackupSyncScreen(onBackClick: () -> Unit) {
                             Icon(Icons.Default.Input, Res.get(R.string.importar_json), modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(Res.get(R.string.importar_json), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        Spacer(modifier = Modifier.width(4.dp))
+
+                        // BAK-R04: restaurar a partir de arquivo .json no armazenamento
+                        OutlinedButton(
+                            onClick = { openDocumentLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                            modifier = Modifier.weight(1.2f)
+                        ) {
+                            Icon(Icons.Default.FolderOpen, Res.get(R.string.abrir_arquivo), modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(Res.get(R.string.abrir_arquivo), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
