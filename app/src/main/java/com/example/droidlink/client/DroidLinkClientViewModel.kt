@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.droidlink.protocol.DiscoveredDroidLinkHost
+import com.example.droidlink.protocol.DroidLinkDiscovery
 import com.example.droidlink.protocol.FrameType
 import com.example.droidlink.protocol.SessionCrypto
 import com.example.droidlink.protocol.WireFrame
@@ -19,6 +21,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStream
+import java.net.InetSocketAddress
 import java.net.Socket
 import javax.crypto.SecretKey
 import com.example.R
@@ -113,6 +116,24 @@ class DroidLinkClientViewModel : ViewModel() {
     private val _recentHosts = MutableStateFlow<List<SavedHostProfile>>(emptyList())
     val recentHosts: StateFlow<List<SavedHostProfile>> = _recentHosts.asStateFlow()
 
+    private val _discoveredHosts = MutableStateFlow<List<DiscoveredDroidLinkHost>>(emptyList())
+    val discoveredHosts: StateFlow<List<DiscoveredDroidLinkHost>> = _discoveredHosts.asStateFlow()
+
+    private val _isDiscovering = MutableStateFlow(false)
+    val isDiscovering: StateFlow<Boolean> = _isDiscovering.asStateFlow()
+
+    fun scanNetwork() {
+        if (_isDiscovering.value) return
+        viewModelScope.launch {
+            _isDiscovering.value = true
+            try {
+                _discoveredHosts.value = DroidLinkDiscovery.discoverHosts()
+            } finally {
+                _isDiscovering.value = false
+            }
+        }
+    }
+
     // ── Private session state ────────────────────────────────────────────────
 
     @Volatile private var socket: Socket? = null
@@ -165,7 +186,11 @@ class DroidLinkClientViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             _clientState.value = DroidLinkClientState.Connecting
             try {
-                val s = Socket(host, port)
+                val cleanHost = host.trim()
+                val s = Socket().apply {
+                    connect(InetSocketAddress(cleanHost, port), 5_000)
+                    soTimeout = 20_000
+                }
                 socket = s
                 outputStream = s.getOutputStream()
 
@@ -303,7 +328,8 @@ class DroidLinkClientViewModel : ViewModel() {
     }
 
     private fun sendHeartbeat() {
-        sendFrame(WireFrame(type = FrameType.HEARTBEAT, requestId = nextRequestId(), payload = ByteArray(0)))
+        val tsBytes = java.nio.ByteBuffer.allocate(8).putLong(System.currentTimeMillis()).array()
+        sendFrame(WireFrame(type = FrameType.HEARTBEAT, requestId = nextRequestId(), payload = tsBytes))
     }
 
     // ── Read loop (server → client) ──────────────────────────────────────────

@@ -12,6 +12,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
@@ -20,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -30,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.droidlink.client.DroidLinkClientState
 import com.example.droidlink.client.DroidLinkClientViewModel
 import com.example.droidlink.client.SavedHostProfile
+import com.example.droidlink.protocol.DiscoveredDroidLinkHost
 import com.example.ui.theme.*
 import com.example.R
 import com.example.Res
@@ -53,6 +57,13 @@ fun DroidLinkConnectScreen(
 ) {
     val clientState by viewModel.clientState.collectAsStateWithLifecycle()
     val recentHosts by viewModel.recentHosts.collectAsStateWithLifecycle()
+    val discoveredHosts by viewModel.discoveredHosts.collectAsStateWithLifecycle()
+    val isDiscovering by viewModel.isDiscovering.collectAsStateWithLifecycle()
+
+    // Auto-discover servers on LAN when opening the screen
+    LaunchedEffect(Unit) {
+        viewModel.scanNetwork()
+    }
 
     // Navigate to console as soon as we reach Connected
     LaunchedEffect(clientState) {
@@ -225,6 +236,69 @@ fun DroidLinkConnectScreen(
                 }
             }
 
+            // ── Discovered servers on LAN ─────────────────────────────────
+            Surface(
+                color = DarkNavy,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Search, contentDescription = null, tint = CyanNeon, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Servidores na Rede",
+                                color = OnSurfaceLight,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                        TextButton(
+                            onClick = { viewModel.scanNetwork() },
+                            enabled = !isDiscovering && !isLoading
+                        ) {
+                            if (isDiscovering) {
+                                CircularProgressIndicator(color = CyanNeon, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Buscando...", color = CyanNeon, fontSize = 12.sp)
+                            } else {
+                                Icon(Icons.Default.Refresh, contentDescription = null, tint = CyanNeon, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Procurar", color = CyanNeon, fontSize = 12.sp)
+                            }
+                        }
+                    }
+
+                    if (discoveredHosts.isEmpty() && !isDiscovering) {
+                        Text(
+                            text = "Nenhum servidor DroidLink encontrado na rede Wi-Fi local. Certifique-se de que o outro aparelho iniciou o Servidor na mesma rede.",
+                            color = OnSurfaceMuted,
+                            fontSize = 11.sp
+                        )
+                    } else {
+                        discoveredHosts.forEach { srv ->
+                            DiscoveredHostCard(
+                                server = srv,
+                                enabled = !isLoading,
+                                onSelect = { ip ->
+                                    host = ip
+                                    port = srv.port.toString()
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
             // ── Recent hosts ──────────────────────────────────────────────
             if (recentHosts.isNotEmpty()) {
                 Text(
@@ -252,6 +326,50 @@ fun DroidLinkConnectScreen(
 }
 
 // ── Sub-composables ──────────────────────────────────────────────────────────
+
+@Composable
+private fun DiscoveredHostCard(
+    server: DiscoveredDroidLinkHost,
+    enabled: Boolean,
+    onSelect: (String) -> Unit
+) {
+    Card(
+        onClick = { onSelect(server.ip) },
+        enabled = enabled,
+        colors = CardDefaults.cardColors(containerColor = DeepDark),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Wifi, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(server.name, color = OnSurfaceLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+                Text(
+                    text = "${server.ip}:${server.port}",
+                    color = CyanNeon,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp
+                )
+            }
+            server.tailscaleIp?.let { tsIp ->
+                TextButton(
+                    onClick = { onSelect(tsIp) },
+                    enabled = enabled,
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.height(24.dp)
+                ) {
+                    Text("Usar IP Tailscale: $tsIp", color = CyanNeon, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun RecentHostChip(

@@ -298,8 +298,9 @@ object NetworkUtils {
     suspend fun getWifiIpAddress(): String? = getIpAddressForInterfaces("wlan", "ap", "eth")
 
     fun getTailscaleIpAddressSync(): String? {
-        return getIpAddressForInterfacesInternal("tailscale", "tun").takeIf { it?.startsWith("100.") == true }
-            ?: getIpAddressStartingWith("100.")
+        // Check dedicated VPN/Tailscale interfaces only (avoid carrier CGNAT rmnet 100.x)
+        return getIpAddressForInterfacesInternal("tailscale", "tun")
+            ?.takeIf { it.startsWith("100.") }
     }
 
     suspend fun getTailscaleIpAddress(): String? = withContext(Dispatchers.IO) {

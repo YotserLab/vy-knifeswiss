@@ -12,11 +12,13 @@ import android.content.Intent
 import android.media.AudioManager
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.net.nsd.NsdManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import com.example.droidlink.model.DroidLinkSettingsRepository
+import com.example.droidlink.protocol.DroidLinkDiscovery
 import com.example.droidlink.protocol.FrameType
 import com.example.droidlink.protocol.SessionCrypto
 import com.example.droidlink.protocol.WireFrame
@@ -31,7 +33,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.net.DatagramSocket
 import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
@@ -135,6 +140,13 @@ class DroidLinkServerService : Service() {
         private val _serverState = MutableStateFlow<DroidLinkServerState>(DroidLinkServerState.Stopped)
         val serverState: StateFlow<DroidLinkServerState> = _serverState.asStateFlow()
 
+        @Volatile
+        private var activeInstance: DroidLinkServerService? = null
+
+        fun updateFixedKey(newKey: SecretKey?) {
+            activeInstance?.fixedKey = newKey
+        }
+
         /**
          * Convenience helper to build a start intent with the required extras.
          * The caller must pass [saltBytes] derived from the password outside this service.
@@ -186,6 +198,10 @@ class DroidLinkServerService : Service() {
     // ── coroutine scope ──────────────────────────────────────────────────────
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var serverJob: Job? = null
+    private var discoveryJob: Job? = null
+    private var discoverySocket: DatagramSocket? = null
+    private var nsdListener: NsdManager.RegistrationListener? = null
+    private var activeClientJob: Job? = null
 
     // ── runtime state ────────────────────────────────────────────────────────
     @Volatile private var serverSocket: ServerSocket? = null
@@ -213,6 +229,7 @@ class DroidLinkServerService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null  // Not a bound service
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        activeInstance = this
         when (intent?.action) {
             ACTION_START -> {
                 configuredPort = intent.getIntExtra(EXTRA_PORT, 8989)
@@ -245,6 +262,7 @@ class DroidLinkServerService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (activeInstance === this) activeInstance = null
         stopServer()
         serviceScope.cancel()
     }
@@ -313,14 +331,44 @@ class DroidLinkServerService : Service() {
     // ─────────────────────────────────────────────────────────────────────────
 
     private fun startServer() {
+        // Close existing sockets BEFORE cancelling/restarting so accept()/receive() unblock and free ports immediately
+        activeClientJob?.cancel()
+        activeClientJob = null
+        discoveryJob?.cancel()
+        discoveryJob = null
+        runCatching { discoverySocket?.close() }
+        discoverySocket = null
+        DroidLinkDiscovery.unregisterNsdService(applicationContext, nsdListener)
+        nsdListener = null
         serverJob?.cancel()
+        runCatching { serverSocket?.close() }
+        serverSocket = null
+
         serverJob = serviceScope.launch {
             _serverState.value = DroidLinkServerState.Starting
+            var currentSocket: ServerSocket? = null
 
             try {
-                val ss = ServerSocket(configuredPort).also { serverSocket = it }
+                // Explicit IPv4 0.0.0.0 bind with reuseAddress avoids IPv6 wildcard / TIME_WAIT bind issues
+                val ss = ServerSocket().apply {
+                    reuseAddress = true
+                    bind(InetSocketAddress(InetAddress.getByName("0.0.0.0"), configuredPort))
+                }.also {
+                    currentSocket = it
+                    serverSocket = it
+                }
                 val localIps = resolveLocalIps()
                 val tailscaleIp = com.example.utils.net.NetworkUtils.getTailscaleIpAddressSync()
+
+                // Start LAN UDP discovery responder + NSD registration
+                val (discJob, discSock) = DroidLinkDiscovery.startUdpResponder(
+                    scope = serviceScope,
+                    portProvider = { ss.localPort },
+                    tailscaleIpProvider = { com.example.utils.net.NetworkUtils.getTailscaleIpAddressSync() }
+                )
+                discoveryJob = discJob
+                discoverySocket = discSock
+                nsdListener = DroidLinkDiscovery.registerNsdService(applicationContext, ss.localPort)
 
                 _serverState.value = DroidLinkServerState.Listening(
                     port = ss.localPort,
@@ -328,7 +376,7 @@ class DroidLinkServerService : Service() {
                     tailscaleIp = tailscaleIp
                 )
                 updateNotification(Res.get(R.string.listening_on_port_x, (ss.localPort)))
-                Log.i(TAG, "Server listening on port ${ss.localPort}")
+                Log.i(TAG, "Server listening on 0.0.0.0:${ss.localPort}")
 
                 while (isActive && !ss.isClosed) {
                     val clientSocket = try {
@@ -340,8 +388,11 @@ class DroidLinkServerService : Service() {
                         break
                     }
 
-                    // Handle one client at a time (sequential for simplicity)
-                    handleClient(clientSocket)
+                    // Run client handler asynchronously so a stalled/half-open connection never blocks accept()
+                    activeClientJob?.cancel()
+                    activeClientJob = serviceScope.launch {
+                        handleClient(clientSocket)
+                    }
                 }
             } catch (e: Exception) {
                 val msg = Res.get(R.string.server_error_x, (e.message))
@@ -349,12 +400,26 @@ class DroidLinkServerService : Service() {
                 _serverState.value = DroidLinkServerState.Error(msg)
                 updateNotification(Res.get(R.string.error_x, (e.message)))
             } finally {
-                _serverState.value = DroidLinkServerState.Stopped
+                runCatching { currentSocket?.close() }
+                if (serverSocket === currentSocket) {
+                    serverSocket = null
+                    if (_serverState.value !is DroidLinkServerState.Error) {
+                        _serverState.value = DroidLinkServerState.Stopped
+                    }
+                }
             }
         }
     }
 
     private fun stopServer() {
+        activeClientJob?.cancel()
+        activeClientJob = null
+        discoveryJob?.cancel()
+        discoveryJob = null
+        runCatching { discoverySocket?.close() }
+        discoverySocket = null
+        DroidLinkDiscovery.unregisterNsdService(applicationContext, nsdListener)
+        nsdListener = null
         serverJob?.cancel()
         serverSocket?.runCatching { close() }
         serverSocket = null
@@ -400,6 +465,7 @@ class DroidLinkServerService : Service() {
 
         try {
             socket.use { s ->
+                s.soTimeout = 15_000
                 val outputStream = s.getOutputStream()
                 val inputStream  = s.getInputStream()
 
@@ -531,11 +597,11 @@ class DroidLinkServerService : Service() {
                 val frame = WireFrame.fromStream(inputStream)
                 when (frame.type) {
                     FrameType.HEARTBEAT -> {
-                        // Echo heartbeat back
+                        // Echo heartbeat back with client timestamp payload for RTT calculation
                         val pong = WireFrame(
                             type      = FrameType.HEARTBEAT,
                             requestId = frame.requestId,
-                            payload   = ByteArray(0)
+                            payload   = frame.payload
                         )
                         synchronized(outputStream) {
                             outputStream.write(WireFrame.encode(pong))
@@ -663,10 +729,12 @@ class DroidLinkServerService : Service() {
             Log.w(TAG, "WifiManager IP lookup failed: ${e.message}")
         }
 
-        // 2. NetworkInterface enumeration (broader, works for hotspot / Ethernet too)
+        // 2. NetworkInterface enumeration (broader, works for hotspot / Ethernet too; skip cellular rmnet)
         try {
             NetworkInterface.getNetworkInterfaces()?.toList()?.forEach { iface ->
                 if (iface.isLoopback || !iface.isUp) return@forEach
+                val ifName = iface.name.lowercase()
+                if (ifName.startsWith("rmnet") || ifName.startsWith("ccmni")) return@forEach
                 iface.inetAddresses.toList().forEach { addr ->
                     val hostAddr = addr.hostAddress ?: return@forEach
                     if (!addr.isLoopbackAddress && addr is java.net.Inet4Address) {

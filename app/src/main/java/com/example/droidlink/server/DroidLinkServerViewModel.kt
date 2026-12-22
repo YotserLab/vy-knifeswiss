@@ -303,6 +303,12 @@ class DroidLinkServerViewModel : ViewModel() {
         val trimmed = newPassword.trim()
         SecurePrefs.putString(context, PREF_FIXED_PASSWORD, trimmed.ifEmpty { null })
         _uiState.update { it.copy(fixedPassword = trimmed) }
+        val updatedKey = if (trimmed.isNotBlank()) {
+            SessionCrypto.deriveKey(trimmed, _uiState.value.saltBytes)
+        } else {
+            null
+        }
+        DroidLinkServerService.updateFixedKey(updatedKey)
         addAuditLog(if (trimmed.isEmpty()) Res.get(R.string.senha_fixa_removida) else Res.get(R.string.senha_fixa_configurada))
     }
 

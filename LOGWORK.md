@@ -45,3 +45,18 @@
   - `EcoScanSpecTest` (15 testes unitários cobrindo `ECO-R01` a `ECO-R15`): aprovado (`BUILD SUCCESSFUL`).
   - `check.py trace`: zero lacunas nas regras `ECO-R01` a `ECO-R15`.
   - Bump de versão para `1.1.59` (`versionCode=168`) em `version.properties`.
+
+## 2026-11-27 - Correção de Conexão e Discovery na Rede Local do DroidLink
+- Diagnóstico:
+  - `DroidLinkServerService` fazia bind em `ServerSocket(port)` sem `reuseAddress` e sem endereço IPv4 explícito `0.0.0.0`, além de executar `handleClient` de forma síncrona dentro do loop `accept()` sem `soTimeout` (uma conexão travada bloqueava todo o servidor).
+  - `DroidLinkClientViewModel` abria `Socket(host, port)` sem timeout de conexão e enviava `HEARTBEAT` vazio (sem timestamp para cálculo de RTT).
+  - `NetworkUtils.getTailscaleIpAddressSync()` tinha fallback genérico `100.*`, podendo confundir CGNAT celular (`rmnet_data`) com IP Tailscale.
+  - `5a8d17` estava conectado em hotspot (`10.165.62.x` em `wlan1`) enquanto `RQ8RA07N05Z` estava no Wi-Fi `192.168.7.92`.
+- Implementação:
+  - `DroidLinkServerService.kt`: bind explícito em `0.0.0.0` com `reuseAddress = true`, `soTimeout = 15s`, despacho assíncrono do `handleClient`, eco de payload no `HEARTBEAT` para RTT real, filtro de `rmnet`/`ccmni` em `resolveLocalIps()`, e `updateFixedKey()` para atualizar senha fixa ao vivo.
+  - `DroidLinkDiscovery.kt`: novo protocolo de descoberta na rede local via UDP broadcast + varredura `/24` na porta `8990` e registro Android NSD (`_droidlink._tcp.`).
+  - `DroidLinkClientViewModel.kt` & `DroidLinkConnectScreen.kt`: timeout de conexão de `5s`, busca automática e botão **"Procurar"** exibindo card **"Servidores na Rede"** com preenchimento em 1 toque (LAN e Tailscale).
+  - `NetworkUtils.kt`: `getTailscaleIpAddressSync()` restrito às interfaces `tailscale`/`tun`.
+- Validação:
+  - `./gradlew testDebugUnitTest --tests "com.example.spectests.DroidLink*" assembleDebug` → **BUILD SUCCESSFUL**.
+  - Bump de versão para `1.1.60` (`versionCode=169`) em `version.properties`.
