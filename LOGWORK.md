@@ -68,3 +68,9 @@
 - **Backup completo (BAK-R01..R04, novo domínio `backup`)**: `BackupSyncScreen.generateBackupJsonString` estendido para shopping_lists/items, media_playlists/items, obd_sessions/log_entries, ecoscan_reports, tool_state (`ToolStateStore.exportAll`) e history_logs. Restore reinsere via DAOs com remapeamento de FK (`listIdMap`/`plIdMap`/`sessIdMap`), merge ou overwrite; `ObdDao` ganhou `clearSessions`/`clearLogEntries`. Novo launcher `OpenDocument` para restaurar de arquivo .json. Vault/TOTP fora do JSON em claro por design (.vyvault próprio).
 - Spec: `spec.yaml` agora com 17 domínios / 210 regras; `check` OK; `trace --strict` com apenas as 11 lacunas WBD-* (planejado). Novos spec tests `AgendaSpecTest` e `BackupSpecTest`.
 - Bump `versionName=1.1.61` (versionCode 170). Commits: `23de347` tools, `275e4b9` ecoscan, `18e6eb9` calendar, `32ff84e` backup, i18n + bump.
+
+## 2026-11-27 - Cofre + 2FA no backup unificado (blob cifrado por PIN)
+- `BackupSyncScreen` ganhou toggle "Cofre/2FA (cifrado)": na export, `VaultCrypto.decrypt`/`TotpSecretCrypto.decryptSecret` decifram segredos em memória, embalados num JSON interno selado com `encryptBackupPayload` (AES-256-GCM, chave derivada do PIN do cofre) sob a chave `vault_encrypted` — plaintext nunca toca o arquivo.
+- Gate `withVaultPinIfNeeded` + `showVaultPinDialog` exige `verifyPin` antes de exportar ou restaurar (3 call-sites de export + botões merge/overwrite do restore quando `vault_encrypted` presente).
+- Restore: `decryptBackupPayload` → re-cifra senhas com `VaultCrypto.encrypt` (salt do novo device) e segredos TOTP com `encryptSecret` (KeyStore do novo device); se `!isVaultSetup`, `setupPin` adota o PIN do backup como novo PIN do cofre. Overwrite limpa `vault_entries`/`totp_accounts`.
+- Spec: `BAK-R03` reescrita (blob cifrado, não exclusão) + `BAK-R05` nova; testes `BackupSpecTest` atualizados. `check` OK (211 regras), `trace --strict` só com as 11 lacunas WBD. Bump 1.1.62.
