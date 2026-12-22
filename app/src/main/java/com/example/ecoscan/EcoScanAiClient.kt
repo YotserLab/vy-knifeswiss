@@ -61,6 +61,17 @@ object EcoScanAiClient {
         return getApiKey(context, provider).isNotBlank()
     }
 
+    // ── External chat fallback (ECO-R14) ─────────────────────────────────────
+
+    /**
+     * Prompt completo (system + telemetria) para o usuário colar num chat web
+     * (ChatGPT, Gemini, etc.) quando nenhuma chave BYOK está configurada.
+     */
+    fun buildExternalPrompt(analysis: EcoScanAnalysisResult): String {
+        val telemetryJson = EcoScanCalculator.buildTelemetryJson(analysis)
+        return "$SYSTEM_PROMPT\n\nDados telemétricos OBD2 coletados em marcha lenta (60s):\n$telemetryJson"
+    }
+
     // ── Inference Dispatch ────────────────────────────────────────────────────
 
     /**

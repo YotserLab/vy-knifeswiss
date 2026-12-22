@@ -1,6 +1,9 @@
 package com.example.ui.screens.obd
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
@@ -924,6 +927,25 @@ private fun FinalReportSection(
                     Text("Consultando ${selectedAiProvider.displayName}...", fontWeight = FontWeight.Bold)
                 } else {
                     Text("Consultar ${selectedAiProvider.displayName} (ou Offline)", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // ECO-R14: sem chave BYOK, copia o prompt completo para chat web externo
+            val cardContext = LocalContext.current
+            if (!EcoScanAiClient.hasConfiguredKey(cardContext, selectedAiProvider)) {
+                OutlinedButton(
+                    onClick = {
+                        val prompt = EcoScanAiClient.buildExternalPrompt(result)
+                        val cm = cardContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("ecoscan_prompt", prompt))
+                        Toast.makeText(cardContext, "Prompt copiado — cole no ChatGPT, Gemini ou outra IA web", Toast.LENGTH_LONG).show()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = EcoCyan)
+                ) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copiar prompt p/ IA web", fontWeight = FontWeight.Bold)
                 }
             }
 

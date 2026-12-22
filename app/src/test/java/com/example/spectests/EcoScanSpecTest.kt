@@ -159,7 +159,14 @@ class EcoScanSpecTest {
         assertTrue(EcoScanAiClient.SYSTEM_PROMPT.contains("engenheiro especialista em injeção eletrônica"))
     }
 
-    // ECO-R14: fallback determinístico 100% offline
+    // ECO-R14: fallback determinístico 100% offline + botão copiar prompt p/ chat web
+    @Test
+    fun test_ECO_R14_copy_external_prompt() {
+        val s = src("com/example/ecoscan/EcoScanAiClient.kt")
+        assertTrue(s.contains("buildExternalPrompt"))
+        assertTrue(srcContains("com/example/ui/screens/obd/EcoScanScreen.kt", "buildExternalPrompt"))
+    }
+
     @Test
     fun test_ECO_R14_offline_fallback_diagnostic() {
         val samples = (0 until 120).map { EcoScanSimulator.generateSample(SimulationScenario.DIRTY_TBI_OPEN_THERMOSTAT, it) }

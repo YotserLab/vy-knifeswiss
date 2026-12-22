@@ -26,7 +26,7 @@ regras:
   ECO-R11: "Score 0-100 (clamp) soma Mistura 25%, Sonda 25%, MAP 20%, Térmica 15%, TBI 15%, menos 15 pts por DTC confirmado ativo"
   ECO-R12: "parecer de IA sob demanda suporta Groq, Mistral, DeepSeek e Gemini via chave BYOK salva em SecurePrefs (Keystore)"
   ECO-R13: "chamada à IA envia JSON telemétrico agregado + DTCs com o System Prompt de engenheiro de injeção e eficiência"
-  ECO-R14: "sem chave de IA ou sem rede, o cálculo dos indicadores e o relatório técnico completo funcionam 100% offline"
+  ECO-R14: "sem chave ou rede, indicadores e relatório funcionam 100% offline; sem chave, botão copia o prompt completo p/ chat web externo"
   ECO-R15: "relatório persiste no Room cifrado (Verde >=80, Amarelo 50-79, Vermelho <50), exporta PDF e compara Antes vs Depois"
 casos_de_uso:
   CU01: "usuário executa análise guiada de 60s via ELM327 ou simulação -> ECO-R01, ECO-R02, ECO-R03, ECO-R04"
