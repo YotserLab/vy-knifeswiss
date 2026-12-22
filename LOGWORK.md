@@ -60,3 +60,11 @@
 - Validação:
   - `./gradlew testDebugUnitTest --tests "com.example.spectests.DroidLink*" assembleDebug` → **BUILD SUCCESSFUL**.
   - Bump de versão para `1.1.60` (`versionCode=169`) em `version.properties`.
+
+## 2026-11-27 - Retenção de dados de ferramentas, EcoScan copy-prompt, calendário semana/dia e backup completo
+- **Retenção (PROD-R13..R15)**: novo `utils/ToolStateStore.kt` — SharedPreferences `tool_state` com timestamp por entrada (`state_*` + `__ts`), retenção configurável em dias (0 = sempre) com purge lazy no acesso e `clearAll`. `Hp48gCalculatorScreen` persiste pilha RPN, buffer e precisão via `saveHp48g`/`loadHp48g`. `SettingsScreen` ganhou seção "Dados das ferramentas" (chips de retenção + limpar). `tool_state` não está nas exclusões de `backup_rules`/`data_extraction_rules`, então entra no Auto Backup e sobrevive a reinstalação.
+- **EcoScan (ECO-R14)**: `EcoScanAiClient.buildExternalPrompt()` monta SYSTEM_PROMPT + JSON de telemetria; quando não há chave BYOK configurada, o card de IA exibe botão "Copiar prompt" para colar em ChatGPT/Gemini web.
+- **Calendário (AGD-R01..R04, novo domínio `agenda`)**: `CalendarSectionView` ganhou seletor de visão Mês/Semana/Dia; visão semana = strip de 7 dias com contagem de eventos + nav ◀▶ por semana; visão dia = nav ◀▶ por dia; todas filtram `localCalendarEvents` (prefs `evt_*` + CalendarContract).
+- **Backup completo (BAK-R01..R04, novo domínio `backup`)**: `BackupSyncScreen.generateBackupJsonString` estendido para shopping_lists/items, media_playlists/items, obd_sessions/log_entries, ecoscan_reports, tool_state (`ToolStateStore.exportAll`) e history_logs. Restore reinsere via DAOs com remapeamento de FK (`listIdMap`/`plIdMap`/`sessIdMap`), merge ou overwrite; `ObdDao` ganhou `clearSessions`/`clearLogEntries`. Novo launcher `OpenDocument` para restaurar de arquivo .json. Vault/TOTP fora do JSON em claro por design (.vyvault próprio).
+- Spec: `spec.yaml` agora com 17 domínios / 210 regras; `check` OK; `trace --strict` com apenas as 11 lacunas WBD-* (planejado). Novos spec tests `AgendaSpecTest` e `BackupSpecTest`.
+- Bump `versionName=1.1.61` (versionCode 170). Commits: `23de347` tools, `275e4b9` ecoscan, `18e6eb9` calendar, `32ff84e` backup, i18n + bump.
