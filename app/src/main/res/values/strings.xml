@@ -3363,4 +3363,25 @@ Check permissions or verify path exists.</string>
     <string name="usada">Used</string>
     <string name="usado">Used</string>
     <string name="word_at">at</string>
+    <string name="dados_das_ferramentas">Tool data</string>
+    <string name="reter_dados_ferramentas_por">Keep saved tool data for</string>
+    <string name="reter_dados_desc">Calculator state, buffers and selections saved by tools</string>
+    <string name="para_sempre">Forever</string>
+    <string name="x_dias">%1$s days</string>
+    <string name="limpar_dados_ferramentas">Clear saved tool data</string>
+    <string name="dados_ferramentas_limpos">Saved tool data cleared</string>
+    <string name="visao_mes">Month</string>
+    <string name="visao_semana">Week</string>
+    <string name="visao_dia">Day</string>
+    <string name="semana_anterior">Previous week</string>
+    <string name="proxima_semana">Next week</string>
+    <string name="dia_anterior">Previous day</string>
+    <string name="proximo_dia">Next day</string>
+    <string name="semana_de_x_a_x">Week %1$s – %2$s</string>
+    <string name="dia_x">Day %1$s</string>
+    <string name="eventos_da_semana_x">Week events (%1$s)</string>
+    <string name="eventos_do_dia_x">Day events (%1$s)</string>
+    <string name="nenhum_evento_nesta_semana">No events this week.</string>
+    <string name="nenhum_evento_neste_dia">No events this day.</string>
+    <string name="erro_ao_ler_arquivo_de_backup">Error reading backup file: %1$s</string>
 </resources>

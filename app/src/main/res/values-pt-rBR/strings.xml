@@ -3367,4 +3367,25 @@ Certifique-se de ter desativado o 2FA antes de remover.</string>
     <string name="usada">Usada</string>
     <string name="usado">Usado</string>
     <string name="word_at">às</string>
+    <string name="dados_das_ferramentas">Dados das ferramentas</string>
+    <string name="reter_dados_ferramentas_por">Manter dados das ferramentas por</string>
+    <string name="reter_dados_desc">Estado de calculadoras, buffers e seleções salvas pelas ferramentas</string>
+    <string name="para_sempre">Para sempre</string>
+    <string name="x_dias">%1$s dias</string>
+    <string name="limpar_dados_ferramentas">Limpar dados das ferramentas</string>
+    <string name="dados_ferramentas_limpos">Dados das ferramentas limpos</string>
+    <string name="visao_mes">Mês</string>
+    <string name="visao_semana">Semana</string>
+    <string name="visao_dia">Dia</string>
+    <string name="semana_anterior">Semana anterior</string>
+    <string name="proxima_semana">Próxima semana</string>
+    <string name="dia_anterior">Dia anterior</string>
+    <string name="proximo_dia">Próximo dia</string>
+    <string name="semana_de_x_a_x">Semana %1$s – %2$s</string>
+    <string name="dia_x">Dia %1$s</string>
+    <string name="eventos_da_semana_x">Eventos da semana (%1$s)</string>
+    <string name="eventos_do_dia_x">Eventos do dia (%1$s)</string>
+    <string name="nenhum_evento_nesta_semana">Nenhum evento nesta semana.</string>
+    <string name="nenhum_evento_neste_dia">Nenhum evento neste dia.</string>
+    <string name="erro_ao_ler_arquivo_de_backup">Erro ao ler arquivo de backup: %1$s</string>
 </resources>
