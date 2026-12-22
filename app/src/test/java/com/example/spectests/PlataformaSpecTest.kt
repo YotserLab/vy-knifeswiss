@@ -112,3 +112,30 @@ class PlataformaHistorySpecTest {
         org.junit.Assert.assertTrue(s.contains("historyDao") && (s.contains("clear") || s.contains("Clear") || s.contains("delete")))
     }
 }
+
+// PLAT-R15: resources não contêm interpolação Kotlin crua — ${} e $var em
+// strings.xml são exibidos literalmente na UI (regressão do fix dc8deb4).
+class PlataformaI18nSpecTest {
+    private val legitFmt = Regex("%%|%\\d+\\$[sdxfb]|%[sdxfb]")
+    private val kotlinTok = Regex("\\$\\{[^}]*}|\\$[a-zA-Z_]\\w*")
+
+    @org.junit.Test
+    fun test_PLAT_R15_no_raw_kotlin_interpolation_in_resources() {
+        val locales = listOf("values", "values-pt-rBR")
+        val offenders = mutableListOf<String>()
+        locales.forEach { loc ->
+            val body = java.io.File("src/main/res/$loc/strings.xml").readText()
+            Regex("<string name=\"([^\"]+)\"[^>]*>(.*?)</string>", RegexOption.DOT_MATCHES_ALL)
+                .findAll(body).forEach { m ->
+                    val stripped = legitFmt.replace(m.groupValues[2], "")
+                    if (kotlinTok.containsMatchIn(stripped)) {
+                        offenders.add("$loc:${m.groupValues[1]}")
+                    }
+                }
+        }
+        org.junit.Assert.assertTrue(
+            "interpolação Kotlin crua em resources: $offenders",
+            offenders.isEmpty()
+        )
+    }
+}

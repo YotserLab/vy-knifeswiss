@@ -1,4 +1,5 @@
 <resources>
+    <!-- PLAT-R15: placeholders posicionais %N$s apenas — interpolação Kotlin crua (${} / $var) é renderizada literalmente na UI -->
     <string name="app_name">VY Swiss Knife</string>
     
     <!-- Navigation -->

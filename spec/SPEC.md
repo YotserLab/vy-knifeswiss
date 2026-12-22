@@ -27,6 +27,7 @@
 - `PLAT-R12` upgrade de schema Room sem migração apaga e recria o banco (fallbackToDestructiveMigration)
 - `PLAT-R13` miniapp instalado fica habilitado por padrão e pode ser desabilitado sem desinstalar
 - `PLAT-R14` o app declara android:largeHeap=true para telas que carregam muitos ícones de apps
+- `PLAT-R15` strings de resources usam só placeholders posicionais %N$s — interpolação Kotlin crua (${} / $var) é renderizada literalmente na UI
 
 ## rede (RED) - Ferramentas de diagnóstico de rede local: Wi-Fi monitor, port scanner, ping, subnet scanner, speed test e info de rede.
 - **ScanResult**: host, porta, aberta, servico
