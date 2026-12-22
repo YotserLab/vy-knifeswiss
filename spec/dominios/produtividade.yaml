@@ -23,6 +23,9 @@ regras:
   PROD-R10: "CalorieCalculator estima calorias e proteína por peso usando tabela local de alimentos por 100g"
   PROD-R11: "calculadoras não enviam dados para fora do dispositivo"
   PROD-R12: "na HP-48G, ENTER com buffer vazio duplica o topo da pilha RPN"
+  PROD-R13: "estado da calculadora HP-48G (pilha, buffer de entrada, precisão) persiste em tool_state e é restaurado ao reabrir a tela"
+  PROD-R14: "retenção de dados de ferramentas configurável em dias (0=sempre); entradas mais antigas são removidas no acesso"
+  PROD-R15: "Configurações permite limpar dados das ferramentas; tool_state entra no backup Android e sobrevive a reinstalação"
 casos_de_uso:
   CU01: "usuário organiza kanban -> PROD-R01, PROD-R02, PROD-R03"
   CU02: "usuário monta lista de compras -> PROD-R05"

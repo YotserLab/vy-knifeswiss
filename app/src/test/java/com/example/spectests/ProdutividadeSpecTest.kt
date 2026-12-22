@@ -87,6 +87,28 @@ class ProdutividadeSpecTest {
             assertFalse("$f com rede", s.contains("http://") || s.contains("https://") || s.contains("Socket(") || s.contains("HttpURLConnection"))
         }
     }
+
+    // PROD-R13: estado da HP-48G persiste em tool_state e é restaurado ao reabrir
+    @Test
+    fun test_PROD_R13_hp48g_state_persisted() {
+        val s = src("com/example/ui/screens/productivity/Hp48gCalculatorScreen.kt")
+        assertTrue(s.contains("ToolStateStore") && s.contains("saveHp48g") && s.contains("loadHp48g"))
+    }
+
+    // PROD-R14: retenção configurável em dias; entradas velhas removidas no acesso
+    @Test
+    fun test_PROD_R14_retention_days_and_purge() {
+        val s = src("com/example/utils/ToolStateStore.kt")
+        assertTrue(s.contains("getRetentionDays") && s.contains("setRetentionDays"))
+        assertTrue(s.contains("purgeExpired") && s.contains("retention_days"))
+    }
+
+    // PROD-R15: Configurações permite limpar dados das ferramentas
+    @Test
+    fun test_PROD_R15_settings_clear_tool_state() {
+        assertTrue(srcContains("com/example/ui/screens/system/SettingsScreen.kt", "ToolStateStore"))
+        assertTrue(srcContains("com/example/utils/ToolStateStore.kt", "fun clearAll"))
+    }
 }
 
 // PROD-R12: ENTER com buffer vazio duplica topo da pilha

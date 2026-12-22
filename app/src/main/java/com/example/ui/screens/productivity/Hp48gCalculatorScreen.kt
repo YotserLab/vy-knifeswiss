@@ -26,17 +26,27 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlin.math.*
 import androidx.compose.material.icons.automirrored.filled.*
+import androidx.compose.ui.platform.LocalContext
 import com.example.R
 import com.example.Res
+import com.example.utils.ToolStateStore
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Hp48gCalculatorScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    // PROD-R13: restaura pilha/buffer/precisão salvos em tool_state
+    val saved = remember { ToolStateStore.loadHp48g(context) }
     // HP 48G RPN Stack State
-    var stack by remember { mutableStateOf(listOf<Double>()) } // PROD-R08
-    var inputBuffer by remember { mutableStateOf("") }
-    var precision by rememberSaveable { mutableStateOf(0) } // Default 0 for whole numbers
-    
+    var stack by remember { mutableStateOf(saved?.stack ?: listOf<Double>()) } // PROD-R08
+    var inputBuffer by remember { mutableStateOf(saved?.inputBuffer ?: "") }
+    var precision by rememberSaveable { mutableStateOf(saved?.precision ?: 0) } // Default 0 for whole numbers
+
+    // PROD-R13: grava o estado a cada mudança (sobrevive fechar app/update)
+    LaunchedEffect(stack, inputBuffer, precision) {
+        ToolStateStore.saveHp48g(context, ToolStateStore.Hp48gState(stack, inputBuffer, precision))
+    }
+
     // Shift modes for functions (orange shift and purple shift)
     var isOrangeShift by remember { mutableStateOf(false) }
     var isPurpleShift by remember { mutableStateOf(false) }

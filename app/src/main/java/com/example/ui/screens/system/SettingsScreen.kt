@@ -2,6 +2,7 @@ package com.example.ui.screens.system
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -23,6 +24,7 @@ import com.example.ui.components.VYDivider
 import com.example.ui.theme.*
 import com.example.R
 import com.example.Res
+import com.example.utils.ToolStateStore
 
 data class ToolSettingItem(
     val title: String,
@@ -75,6 +77,10 @@ fun SettingsScreen(onBack: () -> Unit) {
     var totpBioEnabled by remember {
         mutableStateOf(prefs.getBoolean("totp_require_biometric", true))
     }
+
+    // PROD-R14/R15: retenção e limpeza de dados salvos pelas ferramentas
+    var retentionDays by remember { mutableStateOf(ToolStateStore.getRetentionDays(context)) }
+    var showClearedToast by remember { mutableStateOf(false) }
 
     val categories = remember { toolsByCategory.map { it.category }.distinct() }
     val categoryColors = mapOf(
@@ -177,6 +183,76 @@ fun SettingsScreen(onBack: () -> Unit) {
                     modifier = Modifier.padding(start = 72.dp, end = 16.dp),
                     color    = DarkBorder,
                 )
+            }
+
+            // PROD-R14/R15: seção de dados das ferramentas (retenção + limpeza)
+            item {
+                CategoryHeader(
+                    label       = Res.get(R.string.dados_das_ferramentas),
+                    accentColor = AmberGold,
+                )
+                VYDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                ListItem(
+                    modifier = Modifier.background(DeepDark),
+                    leadingContent = {
+                        Icon(Icons.Default.Storage, contentDescription = null,
+                            tint = AmberGold, modifier = Modifier.size(24.dp))
+                    },
+                    headlineContent = {
+                        Text(Res.get(R.string.reter_dados_ferramentas_por),
+                            fontWeight = FontWeight.SemiBold, color = OnSurfaceLight)
+                    },
+                    supportingContent = {
+                        Column {
+                            Text(Res.get(R.string.reter_dados_desc),
+                                fontSize = 12.sp, color = OnSurfaceMuted)
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(0, 7, 30, 90).forEach { days ->
+                                    FilterChip(
+                                        selected = retentionDays == days,
+                                        onClick = {
+                                            retentionDays = days
+                                            ToolStateStore.setRetentionDays(context, days)
+                                        },
+                                        label = {
+                                            Text(
+                                                if (days == 0) Res.get(R.string.para_sempre)
+                                                else Res.get(R.string.x_dias, days),
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = DeepDark),
+                )
+                ListItem(
+                    modifier = Modifier.background(DeepDark).clickable {
+                        ToolStateStore.clearAll(context)
+                        showClearedToast = true
+                    },
+                    leadingContent = {
+                        Icon(Icons.Default.DeleteSweep, contentDescription = null,
+                            tint = DangerRed, modifier = Modifier.size(24.dp))
+                    },
+                    headlineContent = {
+                        Text(Res.get(R.string.limpar_dados_ferramentas),
+                            fontWeight = FontWeight.SemiBold, color = OnSurfaceLight)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = DeepDark),
+                )
+                if (showClearedToast) {
+                    LaunchedEffect(Unit) {
+                        android.widget.Toast.makeText(
+                            context, Res.get(R.string.dados_ferramentas_limpos),
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                        showClearedToast = false
+                    }
+                }
             }
 
             categories.forEach { category ->
